@@ -35,7 +35,7 @@ os.environ.update({
     "DATABASE_PASSWORD": "synthetic_test_password_only",
     "SECRET_KEY": "phase6-isolated-test-secret-not-for-production",
     "ADMIN_NAME": "Synthetic Test Admin",
-    "ADMIN_EMAIL": "phase6-admin@example.test",
+    "ADMIN_EMAIL": "phase6-admin@example.com",
     "ADMIN_PASSWORD": "synthetic-admin-password-only",
     "UPLOAD_DIR": _ISOLATED_UPLOAD_DIR,
     "EMAIL_MODE": "development",
@@ -59,7 +59,7 @@ settings.DATABASE_USER = "synthetic_test_user"
 settings.DATABASE_PASSWORD = "synthetic_test_password_only"
 settings.SECRET_KEY = "phase6-isolated-test-secret-not-for-production"
 settings.ADMIN_NAME = "Synthetic Test Admin"
-settings.ADMIN_EMAIL = "phase6-admin@example.test"
+settings.ADMIN_EMAIL = "phase6-admin@example.com"
 settings.ADMIN_PASSWORD = "synthetic-admin-password-only"
 settings.UPLOAD_DIR = _ISOLATED_UPLOAD_DIR
 settings.EMAIL_MODE = "development"
@@ -122,28 +122,28 @@ def isolated_http():
     suffix = uuid4().hex
     with factory() as db:
         candidate = User(
-            email=f"candidate-{suffix}@example.test",
+            email=f"candidate-{suffix}@example.com",
             full_name="Synthetic Candidate",
             hashed_password="not-a-real-password-hash",
             role=UserRole.CANDIDATE,
             is_active=True,
         )
         other_candidate = User(
-            email=f"other-candidate-{suffix}@example.test",
+            email=f"other-candidate-{suffix}@example.com",
             full_name="Synthetic Other Candidate",
             hashed_password="not-a-real-password-hash",
             role=UserRole.CANDIDATE,
             is_active=True,
         )
         recruiter = User(
-            email=f"recruiter-{suffix}@example.test",
+            email=f"recruiter-{suffix}@example.com",
             full_name="Synthetic Recruiter",
             hashed_password="not-a-real-password-hash",
             role=UserRole.RECRUITER,
             is_active=True,
         )
         admin = User(
-            email=f"admin-{suffix}@example.test",
+            email=f"admin-{suffix}@example.com",
             full_name="Synthetic Admin",
             hashed_password="not-a-real-password-hash",
             role=UserRole.ADMIN,
@@ -199,15 +199,16 @@ def _chat(client, message, *, session=None, headers=None):
 
 
 def test_isolated_database_identity_and_guest_session_validation(isolated_http):
-    client, _actors, _factory, _engine = isolated_http
+    client, _actors, _factory, isolated_engine = isolated_http
     from app.database.connection import engine as configured_engine
 
-    # The application's configured engine was constructed only from synthetic
-    # process settings, and request data is written to isolated SQLite.
+    # The module-level engine remains bound to the unreachable process guard;
+    # all request data is written to this test's separate SQLite engine.
     assert settings.DATABASE_NAME == "skillsphere_assistant_http_isolated"
+    assert isolated_engine.dialect.name == "sqlite"
     assert configured_engine.url.host == "127.0.0.1"
     assert configured_engine.url.port == 1
-    assert configured_engine.url.database == "skillsphere_assistant_http_isolated"
+    assert configured_engine.url.database == "skillsphere_test_guard"
     guest = _guest_session(client)
     own_history = client.get(
         "/api/v1/assistant/conversations",

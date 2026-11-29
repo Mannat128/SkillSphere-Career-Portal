@@ -1,3 +1,3 @@
-# Shim to expose the FastAPI app instance from the backend package
+"""Compatibility shim exposing the backend FastAPI application."""
 
-from backend.app.main import app  # re-export the FastAPI instance
+from backend.app.main import app, asgi_app

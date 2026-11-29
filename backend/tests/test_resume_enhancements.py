@@ -1,7 +1,5 @@
 import io
-import tempfile
 import zipfile
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -40,9 +38,8 @@ Certifications:
     assert confidence["projects"] > 0
 
 
-def test_docx_extracts_paragraph_text_without_extracting_archive():
-    with tempfile.NamedTemporaryFile(suffix=".docx", dir=Path(__file__).parent, delete=False) as temporary:
-        document_path = Path(temporary.name)
+def test_docx_extracts_paragraph_text_without_extracting_archive(tmp_path):
+    document_path = tmp_path / "synthetic-candidate-resume.docx"
     document_xml = b"""<?xml version='1.0' encoding='UTF-8'?>
     <w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>
       <w:body><w:p><w:r><w:t>Candidate Resume</w:t></w:r></w:p>

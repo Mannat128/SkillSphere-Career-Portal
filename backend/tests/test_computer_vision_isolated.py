@@ -1,11 +1,39 @@
 import numpy as np
 from io import BytesIO
-import asyncio
 from PIL import Image
-from starlette.datastructures import Headers, UploadFile
+from starlette.datastructures import Headers
 
 from app.services import computer_vision_service as vision
 from app.routers import computer_vision as cv_router
+
+
+def _run_immediate_coroutine(coroutine):
+    """Run an async route that has no real I/O without starting an event loop."""
+    try:
+        coroutine.send(None)
+    except StopIteration as completed:
+        return completed.value
+    finally:
+        coroutine.close()
+    raise AssertionError("Test coroutine unexpectedly suspended")
+
+
+async def _inline_to_thread(function, *args, **kwargs):
+    """Keep synthetic frame tests local instead of creating worker threads."""
+    return function(*args, **kwargs)
+
+
+class SyntheticUpload:
+    content_type = "image/png"
+
+    def __init__(self, payload):
+        self.payload = payload
+
+    async def read(self, _limit=-1):
+        return self.payload.read(_limit)
+
+    async def close(self):
+        self.payload.close()
 
 
 def test_face_signal_marks_a_blank_frame_as_no_face(monkeypatch):
@@ -115,13 +143,10 @@ def test_frame_api_returns_face_signals_when_yolo_is_unavailable(monkeypatch):
             "frame_processed": True,
         },
     )
-    upload = UploadFile(
-        file=payload,
-        filename="synthetic.png",
-        headers=Headers({"content-type": "image/png"}),
-    )
+    monkeypatch.setattr(cv_router.asyncio, "to_thread", _inline_to_thread)
+    upload = SyntheticUpload(payload)
 
-    result = asyncio.run(
+    result = _run_immediate_coroutine(
         cv_router.analyze_proctoring_frame(
             assignment_id=14,
             file=upload,
@@ -185,13 +210,10 @@ def test_frame_api_persists_detected_phone_violation(monkeypatch):
             "frame_processed": True,
         },
     )
-    upload = UploadFile(
-        file=payload,
-        filename="synthetic.png",
-        headers=Headers({"content-type": "image/png"}),
-    )
+    monkeypatch.setattr(cv_router.asyncio, "to_thread", _inline_to_thread)
+    upload = SyntheticUpload(payload)
 
-    result = asyncio.run(
+    result = _run_immediate_coroutine(
         cv_router.analyze_proctoring_frame(
             assignment_id=14,
             file=upload,

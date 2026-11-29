@@ -246,7 +246,8 @@ def readiness_check(db: Session = Depends(get_db)):
 # Wrap the completed FastAPI app so CORS also covers 500 responses generated
 # by Starlette's outer ServerErrorMiddleware.
 fastapi_app = app
-app = wrap_with_global_cors(
+
+asgi_app = wrap_with_global_cors(
     fastapi_app,
     allow_origins=settings.ALLOWED_CORS_ORIGINS,
     allow_origin_regex=VERCEL_PREVIEW_ORIGIN_REGEX,

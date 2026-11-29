@@ -4,8 +4,47 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.core.config import settings
+from app.services import storage_service
+from app.services.ai_service import AIService
+from app.services.storage_service import StorageService
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def isolated_assessment_test_environment(isolated_db, monkeypatch, tmp_path):
+    """Route every test here through synthetic SQLite and temporary storage."""
+    monkeypatch.setattr(settings, "STORAGE_BACKEND", "local")
+    monkeypatch.setattr(settings, "CLOUDINARY_CLOUD_NAME", None)
+    monkeypatch.setattr(settings, "CLOUDINARY_API_KEY", None)
+    monkeypatch.setattr(settings, "CLOUDINARY_API_SECRET", None)
+    monkeypatch.setattr(settings, "AWS_ACCESS_KEY_ID", None)
+    monkeypatch.setattr(settings, "AWS_SECRET_ACCESS_KEY", None)
+    monkeypatch.setattr(settings, "AWS_S3_BUCKET_NAME", None)
+    monkeypatch.setattr(settings, "EMAIL_MODE", "development")
+    monkeypatch.setattr(settings, "SMTP_HOST", None)
+    monkeypatch.setattr(settings, "SMTP_USER", None)
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", None)
+    monkeypatch.setattr(settings, "AI_API_KEY", None)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(
+        storage_service,
+        "PRIVATE_RECORDING_DIR",
+        tmp_path / "private_recordings",
+    )
+
+    def block_cloudinary(_cls):
+        pytest.fail("Recruiter assessment tests must not call Cloudinary")
+
+    def block_s3(_cls, *_args, **_kwargs):
+        pytest.fail("Recruiter assessment tests must not call S3")
+
+    def block_ai(*_args, **_kwargs):
+        pytest.fail("Recruiter assessment tests must not call an AI provider")
+
+    monkeypatch.setattr(StorageService, "_configure_cloudinary", classmethod(block_cloudinary))
+    monkeypatch.setattr(StorageService, "_get_s3_client", classmethod(block_s3))
+    monkeypatch.setattr(AIService, "_request_text", staticmethod(block_ai))
 
 def create_recruiter_and_login():
     """Helper to create a recruiter and return auth headers."""

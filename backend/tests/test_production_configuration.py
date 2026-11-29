@@ -27,6 +27,8 @@ def make_settings(**overrides):
         "ADMIN_EMAIL": "synthetic-admin@example.test",
         "ADMIN_PASSWORD": "synthetic-admin-password",
         "FRONTEND_BASE_URL": "https://skillsphere.example.test",
+        # Keep tests independent from machine-level environment variables.
+        "ENABLE_STARTUP_SEEDING": None,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)
@@ -63,7 +65,12 @@ def test_production_database_url_uses_explicit_remote_environment_coordinates():
     assert parsed.path == "/synthetic_portal"
 
 
-def test_required_database_coordinates_cannot_fall_back_to_local_defaults():
+def test_required_database_coordinates_cannot_fall_back_to_local_defaults(monkeypatch):
+    # Pydantic Settings reads process environment variables even when
+    # _env_file=None. Remove the real host so this test verifies that the
+    # DATABASE_HOST field is genuinely required.
+    monkeypatch.delenv("DATABASE_HOST", raising=False)
+
     values = {
         "APP_ENV": "production",
         "DATABASE_PORT": 4000,
@@ -220,7 +227,7 @@ def test_liveness_and_readiness_health_checks_do_not_misreport_database_state(mo
     # Importing the application module normally creates upload directories.
     # Keep this unit test filesystem-neutral and do not enter app lifespan.
     monkeypatch.setattr(os, "makedirs", lambda *_args, **_kwargs: None)
-    main = importlib.import_module("app.main")
+    main = importlib.import_module("backend.app.main")
 
     class HealthyDatabase:
         statement = None
@@ -342,7 +349,7 @@ def test_production_startup_seed_gate_does_not_open_a_database_session(monkeypat
     import importlib
     from types import SimpleNamespace
 
-    main = importlib.import_module("app.main")
+    main = importlib.import_module("backend.app.main")
     monkeypatch.setattr(
         main,
         "settings",
