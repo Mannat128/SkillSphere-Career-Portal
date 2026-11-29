@@ -361,16 +361,11 @@ INITIAL_QUESTION_BANK = [
     }
 ]
 
-def init_db(db: Session) -> None:
-    """
-    Initialize database:
-    1. Seed Admin user from environment.
-    2. Seed technical skills.
-    3. Seed Admin-approved shared Question Bank questions.
-    """
+def ensure_initial_admin(db: Session) -> User:
+    """Create the configured initial Admin only when that email is absent."""
     admin = db.query(User).filter(User.email == settings.ADMIN_EMAIL).first()
     if not admin:
-        logger.info(f"Provisioning initial Platform Admin: {settings.ADMIN_EMAIL}")
+        logger.info("Provisioning the configured initial Platform Admin.")
         admin = User(
             email=settings.ADMIN_EMAIL,
             full_name=settings.ADMIN_NAME,
@@ -382,6 +377,16 @@ def init_db(db: Session) -> None:
         db.add(admin)
         db.commit()
         db.refresh(admin)
+    elif admin.role != UserRole.ADMIN:
+        raise RuntimeError(
+            "Configured initial Admin email is already assigned to a non-Admin account."
+        )
+    return admin
+
+
+def init_db(db: Session) -> None:
+    """Seed development/reference data. Production startup must not call this."""
+    admin = ensure_initial_admin(db)
 
     # Seed Skills
     existing_skills = {s.name for s in db.query(Skill.name).all()}
@@ -453,3 +458,25 @@ def init_db(db: Session) -> None:
 
             db.commit()
             logger.info(f"Seeded TechnicalAssessment and questions for '{tech}'.")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Explicit, limited SkillSphere bootstrap operation."
+    )
+    parser.add_argument(
+        "--admin-only",
+        action="store_true",
+        help="Create the configured initial Admin only if its email is absent.",
+    )
+    args = parser.parse_args()
+    if not args.admin_only:
+        parser.error("Refusing implicit seeding; pass --admin-only for the limited operation.")
+
+    from app.database.session import SessionLocal
+
+    with SessionLocal() as session:
+        ensure_initial_admin(session)
+    print("Initial Admin bootstrap completed; an existing Admin account was preserved.")

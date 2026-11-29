@@ -1,3 +1,4 @@
+import json
 from urllib.parse import urlsplit
 
 import pytest
@@ -25,6 +26,7 @@ def make_settings(**overrides):
         "ADMIN_NAME": "Synthetic Admin",
         "ADMIN_EMAIL": "synthetic-admin@example.test",
         "ADMIN_PASSWORD": "synthetic-admin-password",
+        "FRONTEND_BASE_URL": "https://skillsphere.example.test",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)
@@ -73,6 +75,7 @@ def test_required_database_coordinates_cannot_fall_back_to_local_defaults():
         "ADMIN_NAME": "Synthetic Admin",
         "ADMIN_EMAIL": "synthetic-admin@example.test",
         "ADMIN_PASSWORD": "synthetic-admin-password",
+        "FRONTEND_BASE_URL": "https://skillsphere.example.test",
     }
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **values)
@@ -152,23 +155,101 @@ def test_cors_preflight_rejects_unrelated_origins():
 def test_fastapi_cors_middleware_uses_anchored_project_regex_and_credentials():
     from pathlib import Path
 
-    main_source = Path(__file__).parents[1] / "app" / "main.py"
-    source_text = main_source.read_text(encoding="utf-8")
-    assert "allow_origins=settings.ALLOWED_CORS_ORIGINS" in source_text
-    assert "allow_origin_regex=VERCEL_PREVIEW_ORIGIN_REGEX" in source_text
-    assert "allow_credentials=True" in source_text
-    assert "allow_methods=[\"*\"]" in source_text
-    assert "allow_headers=[\"*\"]" in source_text
+    app_source = Path(__file__).parents[1] / "app" / "main.py"
+    app_text = app_source.read_text(encoding="utf-8")
+    cors_source = Path(__file__).parents[1] / "app" / "core" / "cors.py"
+    cors_text = cors_source.read_text(encoding="utf-8")
+    assert "allow_origins=settings.ALLOWED_CORS_ORIGINS" in app_text
+    assert "allow_origin_regex=VERCEL_PREVIEW_ORIGIN_REGEX" in app_text
+    assert "wrap_with_global_cors" in app_text
+    assert "allow_credentials=True" in cors_text
+    assert "allow_methods=[\"*\"]" in cors_text
+    assert "allow_headers=[\"*\"]" in cors_text
+    assert app_text.index("app.include_router(") < app_text.index("app = wrap_with_global_cors(")
+
+
+def test_global_cors_adds_headers_to_unhandled_500_responses():
+    from types import SimpleNamespace
+    from starlette.datastructures import Headers
+
+    from app.core.cors import wrap_with_global_cors
+
+    origin = (
+        "https://skill-sphere-career-portal-4hlrnd0bb-"
+        "mannat128s-projects.vercel.app"
+    )
+    cors_app = wrap_with_global_cors(
+        SimpleNamespace(router=None, dependency_overrides={}, state=SimpleNamespace()),
+        allow_origins=[],
+        allow_origin_regex=VERCEL_PREVIEW_ORIGIN_REGEX,
+    )
+    response_message = {"type": "http.response.start", "status": 500, "headers": []}
+    request_headers = Headers({"origin": origin})
+    sent_messages = []
+
+    async def send(message):
+        sent_messages.append(message)
+
+    # Call the middleware's response hook directly. This checks the exact
+    # headers on a framework-generated 500 without starting a Windows event
+    # loop or a TCP/Proactor socket pair.
+    response = cors_app.send(response_message, send, request_headers)
+    with pytest.raises(StopIteration):
+        response.send(None)
+
+    response_headers = dict(sent_messages[0]["headers"])
+    assert sent_messages[0]["status"] == 500
+    assert response_headers[b"access-control-allow-origin"] == origin.encode()
+    assert response_headers[b"access-control-allow-credentials"] == b"true"
 
 
 def test_vercel_rewrites_client_side_routes_to_spa_entrypoint():
-    import json
     from pathlib import Path
 
     config_path = Path(__file__).parents[2] / "frontend" / "vercel.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
 
     assert {"source": "/(.*)", "destination": "/index.html"} in config["rewrites"]
+
+
+def test_liveness_and_readiness_health_checks_do_not_misreport_database_state(monkeypatch):
+    import importlib
+    import os
+    from fastapi import HTTPException
+
+    # Importing the application module normally creates upload directories.
+    # Keep this unit test filesystem-neutral and do not enter app lifespan.
+    monkeypatch.setattr(os, "makedirs", lambda *_args, **_kwargs: None)
+    main = importlib.import_module("app.main")
+
+    class HealthyDatabase:
+        statement = None
+
+        def execute(self, statement):
+            self.statement = str(statement)
+            return 1
+
+    class UnavailableDatabase:
+        def execute(self, _statement):
+            raise RuntimeError("synthetic DB failure with private details")
+
+    assert main.health_check() == {"status": "healthy"}
+
+    healthy_db = HealthyDatabase()
+    assert main.readiness_check(healthy_db) == {
+        "status": "ready",
+        "database": "connected",
+    }
+    assert healthy_db.statement == "SELECT 1 FROM users LIMIT 0"
+
+    with pytest.raises(HTTPException) as error:
+        main.readiness_check(UnavailableDatabase())
+    assert error.value.status_code == 503
+    assert error.value.detail == {
+        "status": "not_ready",
+        "database": "unavailable",
+    }
+    assert "private details" not in str(error.value.detail)
 
 
 def test_login_origin_is_accepted_by_cors_policy():
@@ -222,6 +303,65 @@ def test_blank_app_environment_is_rejected():
 def test_production_requires_explicit_database_ca():
     with pytest.raises(ValidationError, match="DATABASE_SSL_CA"):
         make_settings(DATABASE_SSL_CA=None)
+
+
+@pytest.mark.parametrize(
+    "frontend_url",
+    [
+        "http://localhost:5173",
+        "https://localhost",
+        "https://127.0.0.1",
+        "https://user:password@skillsphere.example.test",
+        "not-a-url",
+    ],
+)
+def test_production_rejects_unsafe_frontend_reset_url(frontend_url):
+    with pytest.raises(ValidationError, match="FRONTEND_BASE_URL"):
+        make_settings(FRONTEND_BASE_URL=frontend_url)
+
+
+def test_development_can_use_local_frontend_reset_url():
+    settings = make_settings(
+        APP_ENV="development",
+        DATABASE_HOST="localhost",
+        FRONTEND_BASE_URL="http://localhost:5173",
+    )
+
+    assert settings.FRONTEND_BASE_URL == "http://localhost:5173"
+
+
+def test_startup_seeding_defaults_to_development_only():
+    assert make_settings(APP_ENV="development").startup_seeding_enabled is True
+    assert make_settings(APP_ENV="test").startup_seeding_enabled is True
+    assert make_settings(APP_ENV="production").startup_seeding_enabled is False
+    with pytest.raises(ValidationError, match="ENABLE_STARTUP_SEEDING"):
+        make_settings(APP_ENV="production", ENABLE_STARTUP_SEEDING=True)
+
+
+def test_production_startup_seed_gate_does_not_open_a_database_session(monkeypatch):
+    import importlib
+    from types import SimpleNamespace
+
+    main = importlib.import_module("app.main")
+    monkeypatch.setattr(
+        main,
+        "settings",
+        SimpleNamespace(startup_seeding_enabled=False),
+    )
+
+    def forbidden_session():
+        raise AssertionError("disabled startup seeding must not open a DB session")
+
+    monkeypatch.setattr(main, "SessionLocal", forbidden_session)
+    monkeypatch.setattr(
+        main,
+        "init_db",
+        lambda _db: (_ for _ in ()).throw(
+            AssertionError("disabled startup seeding must not call init_db")
+        ),
+    )
+
+    main.initialize_startup_data_if_enabled()
 
 
 def test_database_driver_enables_ca_and_hostname_verification():

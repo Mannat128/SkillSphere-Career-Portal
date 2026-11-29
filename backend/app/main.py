@@ -4,12 +4,14 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.config import VERCEL_PREVIEW_ORIGIN_REGEX, settings
-from app.database.session import SessionLocal
+from app.core.cors import wrap_with_global_cors
+from app.database.session import SessionLocal, get_db
 from app.services.init_db import init_db
 from app.services.proctoring_scheduler import (
     run_proctoring_cleanup_scheduler,
@@ -52,18 +54,30 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger("SkillSphere")
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    logger.info("Starting SkillSphere Backend Application...")
+def initialize_startup_data_if_enabled() -> None:
+    """Seed initial/reference data only when the environment explicitly allows it.
 
+    Production defaults to disabled. Database schema creation remains the job
+    of reviewed Alembic migrations, never application startup.
+    """
+    if not settings.startup_seeding_enabled:
+        logger.info("Startup seeding is disabled; no startup database writes will run.")
+        return
+
+    logger.info("Startup seeding is enabled for this environment.")
     db = SessionLocal()
-
     try:
         init_db(db)
     except Exception:
         logger.exception("Error during database initialization.")
     finally:
         db.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Starting SkillSphere Backend Application...")
+    initialize_startup_data_if_enabled()
 
     cleanup_task = asyncio.create_task(
         run_proctoring_cleanup_scheduler()
@@ -112,15 +126,6 @@ app.mount(
     name="uploads",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.ALLOWED_CORS_ORIGINS,
-    allow_origin_regex=VERCEL_PREVIEW_ORIGIN_REGEX,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["X-Token-Invalid"],
-)
 
 api_v1 = settings.API_V1_PREFIX
 
@@ -215,7 +220,34 @@ def root():
 
 @app.get("/health", tags=["Health"])
 def health_check():
+    """Liveness probe: report process health without implying DB readiness."""
+    return {"status": "healthy"}
+
+
+@app.get("/ready", tags=["Health"])
+def readiness_check(db: Session = Depends(get_db)):
+    """Readiness probe that confirms the database with a read-only query."""
+    try:
+        # Verify both connectivity and the core application schema. This catches
+        # the common case where TiDB is reachable but migrations have not run.
+        db.execute(text("SELECT 1 FROM users LIMIT 0"))
+    except Exception:
+        # Keep driver details out of health responses and avoid leaking config.
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "database": "unavailable"},
+        ) from None
     return {
-        "status": "healthy",
+        "status": "ready",
         "database": "connected",
     }
+
+
+# Wrap the completed FastAPI app so CORS also covers 500 responses generated
+# by Starlette's outer ServerErrorMiddleware.
+fastapi_app = app
+app = wrap_with_global_cors(
+    fastapi_app,
+    allow_origins=settings.ALLOWED_CORS_ORIGINS,
+    allow_origin_regex=VERCEL_PREVIEW_ORIGIN_REGEX,
+)

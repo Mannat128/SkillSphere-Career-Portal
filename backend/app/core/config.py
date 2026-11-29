@@ -1,6 +1,7 @@
 import os
+import ipaddress
 from typing import List, Literal, Optional
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -61,6 +62,10 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: str
     ADMIN_PASSWORD: str
 
+    # Keep idempotent reference-data/admin seeding enabled by default in local
+    # development, but require an explicit opt-in in production.
+    ENABLE_STARTUP_SEEDING: Optional[bool] = None
+
     # AI configuration
     AI_PROVIDER: Literal["google_gemini"] = "google_gemini"
     AI_API_KEY: Optional[str] = None
@@ -116,12 +121,43 @@ class Settings(BaseSettings):
         if not environment:
             raise ValueError("APP_ENV must be explicitly configured.")
         if environment not in {"development", "dev", "test"}:
+            if self.ENABLE_STARTUP_SEEDING:
+                raise ValueError(
+                    "ENABLE_STARTUP_SEEDING cannot be enabled in production; "
+                    "use the explicit admin bootstrap command if required."
+                )
             host = self.DATABASE_HOST.strip().strip("[]").rstrip(".").casefold()
             if host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or host.endswith(".localhost"):
                 raise ValueError("DATABASE_HOST must be a remote database host outside development.")
             if not self.DATABASE_SSL_CA or not self.DATABASE_SSL_CA.strip():
                 raise ValueError("DATABASE_SSL_CA must point to the TiDB CA certificate outside development.")
+            frontend = urlsplit(self.FRONTEND_BASE_URL.strip())
+            frontend_host = (frontend.hostname or "").casefold().rstrip(".")
+            if frontend.scheme != "https" or not frontend_host or frontend.username or frontend.password:
+                raise ValueError(
+                    "FRONTEND_BASE_URL must be an HTTPS URL outside development."
+                )
+            if frontend_host == "localhost" or frontend_host.endswith(".localhost"):
+                raise ValueError(
+                    "FRONTEND_BASE_URL must not point to localhost outside development."
+                )
+            try:
+                frontend_address = ipaddress.ip_address(frontend_host)
+            except ValueError:
+                frontend_address = None
+            if frontend_address is not None and (
+                frontend_address.is_loopback or frontend_address.is_unspecified
+            ):
+                raise ValueError(
+                    "FRONTEND_BASE_URL must not point to a local address outside development."
+                )
         return self
+
+    @property
+    def startup_seeding_enabled(self) -> bool:
+        if self.ENABLE_STARTUP_SEEDING is not None:
+            return self.ENABLE_STARTUP_SEEDING
+        return self.APP_ENV.strip().lower() in {"development", "dev", "test"}
 
     @property
     def ALLOWED_CORS_ORIGINS(self) -> List[str]:
