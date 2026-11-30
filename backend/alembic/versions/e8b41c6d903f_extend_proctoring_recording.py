@@ -21,15 +21,15 @@ def upgrade() -> None:
     # Secure recording metadata
     op.add_column(
         "proctoring_sessions",
-        sa.Column("recording_filename", sa.String(length=255), nullable=True),
+        sa.Column("recording_filename", sa.String(255), nullable=True),
     )
     op.add_column(
         "proctoring_sessions",
-        sa.Column("recording_path", sa.String(length=500), nullable=True),
+        sa.Column("recording_path", sa.String(500), nullable=True),
     )
     op.add_column(
         "proctoring_sessions",
-        sa.Column("recording_mime_type", sa.String(length=100), nullable=True),
+        sa.Column("recording_mime_type", sa.String(100), nullable=True),
     )
     op.add_column(
         "proctoring_sessions",
@@ -54,7 +54,7 @@ def upgrade() -> None:
         sa.Column("recording_deleted_at", sa.DateTime(), nullable=True),
     )
 
-    # Proctoring violation tracking
+    # Violation tracking
     op.add_column(
         "proctoring_sessions",
         sa.Column(
@@ -64,37 +64,45 @@ def upgrade() -> None:
             server_default=sa.text("0"),
         ),
     )
+
+    # Remove temporary server default after existing rows are populated.
+    op.alter_column(
+        "proctoring_sessions",
+        "warning_count",
+        existing_type=sa.Integer(),
+        existing_nullable=False,
+        server_default=None,
+    )
+
     op.add_column(
         "proctoring_sessions",
         sa.Column(
             "is_flagged_for_review",
             sa.Boolean(),
             nullable=False,
-            server_default=sa.text("0"),
+            server_default=sa.false(),
         ),
     )
+
+    op.alter_column(
+        "proctoring_sessions",
+        "is_flagged_for_review",
+        existing_type=sa.Boolean(),
+        existing_nullable=False,
+        server_default=None,
+    )
+
     op.add_column(
         "proctoring_sessions",
-        sa.Column("last_violation_type", sa.String(length=100), nullable=True),
+        sa.Column("last_violation_type", sa.String(50), nullable=True),
     )
     op.add_column(
         "proctoring_sessions",
         sa.Column("last_violation_at", sa.DateTime(), nullable=True),
     )
 
-    op.create_index(
-        "ix_proctoring_sessions_delete_after",
-        "proctoring_sessions",
-        ["delete_after"],
-    )
-
 
 def downgrade() -> None:
-    op.drop_index(
-        "ix_proctoring_sessions_delete_after",
-        table_name="proctoring_sessions",
-    )
-
     op.drop_column("proctoring_sessions", "last_violation_at")
     op.drop_column("proctoring_sessions", "last_violation_type")
     op.drop_column("proctoring_sessions", "is_flagged_for_review")

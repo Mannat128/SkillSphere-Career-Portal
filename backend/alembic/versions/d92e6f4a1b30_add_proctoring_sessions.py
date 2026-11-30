@@ -1,5 +1,5 @@
 
-"""add_proctoring_sessions
+"""Add proctoring sessions.
 
 Revision ID: d92e6f4a1b30
 Revises: c4acb5370e21
@@ -30,6 +30,7 @@ def upgrade() -> None:
         sa.Column("session_status", sa.String(length=30), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
+
         sa.ForeignKeyConstraint(
             ["assignment_id"],
             ["assessment_assignments.id"],
@@ -48,24 +49,26 @@ def upgrade() -> None:
     )
 
     op.create_index(
+        "ix_proctoring_sessions_id",
+        "proctoring_sessions",
+        ["id"],
+        unique=False,
+    )
+
+    op.create_index(
         "ix_proctoring_sessions_assignment_id",
         "proctoring_sessions",
         ["assignment_id"],
+        unique=False,
     )
+
     op.create_index(
         "ix_proctoring_sessions_candidate_id",
         "proctoring_sessions",
         ["candidate_id"],
+        unique=False,
     )
 
 
 def downgrade() -> None:
-    op.drop_index(
-        "ix_proctoring_sessions_candidate_id",
-        table_name="proctoring_sessions",
-    )
-    op.drop_index(
-        "ix_proctoring_sessions_assignment_id",
-        table_name="proctoring_sessions",
-    )
     op.drop_table("proctoring_sessions")

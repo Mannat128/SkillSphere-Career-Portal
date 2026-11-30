@@ -1,3 +1,4 @@
+
 """Add manual recruiter assessment review workflow.
 
 Revision ID: b7ab99c251c8
@@ -23,6 +24,16 @@ def upgrade() -> None:
             nullable=False,
             server_default="PENDING_REVIEW",
         ),
+    )
+
+    # Remove the temporary database default after existing rows
+    # have received the initial review status.
+    op.alter_column(
+        "candidate_assessment_results",
+        "review_status",
+        existing_type=sa.String(length=30),
+        existing_nullable=False,
+        server_default=None,
     )
 
     op.add_column(

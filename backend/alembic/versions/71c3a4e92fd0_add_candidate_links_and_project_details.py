@@ -1,3 +1,4 @@
+
 """Add candidate professional links and project metadata."""
 
 from typing import Sequence, Union
@@ -13,16 +14,59 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    for column in ("contact_email", "linkedin_url", "github_url", "portfolio_url", "additional_url"):
-        op.add_column("candidates", sa.Column(column, sa.String(length=500), nullable=True))
+    # Add professional links to candidates.
+    for column in (
+        "contact_email",
+        "linkedin_url",
+        "github_url",
+        "portfolio_url",
+        "additional_url",
+    ):
+        length = 255 if column == "contact_email" else 500
+
+        op.add_column(
+            "candidates",
+            sa.Column(
+                column,
+                sa.String(length=length),
+                nullable=True,
+            ),
+        )
+
+    # Add project metadata.
     for column in ("github_url", "image_url"):
-        op.add_column("candidate_projects", sa.Column(column, sa.String(length=500), nullable=True))
+        op.add_column(
+            "candidate_projects",
+            sa.Column(
+                column,
+                sa.String(length=500),
+                nullable=True,
+            ),
+        )
+
+    # Add project dates.
     for column in ("start_date", "end_date"):
-        op.add_column("candidate_projects", sa.Column(column, sa.String(length=20), nullable=True))
+        op.add_column(
+            "candidate_projects",
+            sa.Column(
+                column,
+                sa.String(length=20),
+                nullable=True,
+            ),
+        )
 
 
 def downgrade() -> None:
+    # Remove project metadata.
     for column in ("end_date", "start_date", "image_url", "github_url"):
         op.drop_column("candidate_projects", column)
-    for column in ("additional_url", "portfolio_url", "github_url", "linkedin_url", "contact_email"):
+
+    # Remove candidate professional links.
+    for column in (
+        "additional_url",
+        "portfolio_url",
+        "github_url",
+        "linkedin_url",
+        "contact_email",
+    ):
         op.drop_column("candidates", column)
