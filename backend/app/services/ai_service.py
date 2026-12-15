@@ -766,7 +766,7 @@ Return valid JSON only:
             if not isinstance(item, dict):
                 continue
             question = str(item.get("question", "")).strip()
-            normalized = re.sub(r"\\W+", " ", question.casefold()).strip()
+            normalized = re.sub(r"\W+", " ", question.casefold()).strip()
             if len(question) < 12 or not normalized or normalized in seen:
                 continue
             seen.add(normalized)
