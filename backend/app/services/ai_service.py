@@ -14,9 +14,9 @@ from app.core.exceptions import SkillSphereException
 
 logger = logging.getLogger(__name__)
 
-AI_REQUEST_BUDGET_SECONDS = 24.0
+AI_REQUEST_BUDGET_SECONDS = 36.0
 AI_ATTEMPT_TIMEOUT_SECONDS = 10.0
-AI_MAX_ATTEMPTS = 2
+AI_MAX_ATTEMPTS = 3
 AI_MIN_RETRY_ATTEMPT_SECONDS = 0.25
 
 
@@ -141,7 +141,7 @@ class AIService:
                 if attempt + 1 >= AI_MAX_ATTEMPTS or not is_retryable:
                     raise
                 retry_after = cls._retry_after_seconds(exc.response)
-                delay = retry_after if retry_after is not None else min(0.5 * (2 ** attempt), 1.0)
+                delay = retry_after if retry_after is not None else min(1.0 * (2 ** attempt), 2.0)
                 remaining = deadline - time.monotonic()
                 if remaining - delay < AI_MIN_RETRY_ATTEMPT_SECONDS:
                     raise
@@ -156,7 +156,7 @@ class AIService:
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt + 1 >= AI_MAX_ATTEMPTS:
                     raise
-                delay = min(0.25 * (2 ** attempt), 0.5)
+                delay = min(0.5 * (2 ** attempt), 1.0)
                 if deadline - time.monotonic() - delay < AI_MIN_RETRY_ATTEMPT_SECONDS:
                     raise
                 logger.warning(
@@ -178,7 +178,6 @@ class AIService:
 
         selected = cls._provider(provider)
         key = cls._api_key(selected)
-
         try:
             with httpx.Client(timeout=AI_ATTEMPT_TIMEOUT_SECONDS) as client:
                 # ---------------- GEMINI ----------------
@@ -357,7 +356,6 @@ class AIService:
             cleaned,
             flags=re.IGNORECASE,
         )
-
         cleaned = re.sub(
             r"\s*```\s*$",
             "",
@@ -537,8 +535,7 @@ Do not include Markdown or text outside JSON.
 
         items = data.get("questions")
 
-        if not isinstance(items, list):
-            raise SkillSphereException(
+        if not isinstance(items, list):            raise SkillSphereException(
                 502,
                 "AI returned an invalid questions list. Please try again."
             )
@@ -717,7 +714,6 @@ Do not include Markdown or text outside JSON.
             "strengths": str(data.get("strengths") or ""),
             "improvements": str(data.get("improvements") or ""),
         }
-
     # -----------------------------------------------------
     # INTERVIEW QUESTION GENERATION
     # -----------------------------------------------------
