@@ -21,8 +21,10 @@ export default function Sidebar({ collapsed = false, onToggle }) {
     ['/candidate/applications', 'My Applications', Send],
     ['/candidate/assessments', 'Assessments', ClipboardCheck],
     ['/candidate/matching', 'Skill Gap Analysis', BarChart3],
+    ['/candidate/learning-lab', 'Practice Lab', Sparkles],
+    ['/candidate/technical-assessments', 'Technical Quiz', ClipboardCheck],
+    ['/candidate/coding-playground', 'Coding Playground', Code2],
     ['/candidate/interview-practice', 'Interview Practice', Sparkles],
-    ['/candidate/technical-assessments', 'Technical Quizzes', Code2],
     ['/candidate/resume-builder', 'Resume Builder', Award],
     ['/candidate/support', 'Support Center', MessageCircle]
   ];
