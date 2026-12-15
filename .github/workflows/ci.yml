@@ -6,6 +6,10 @@ on:
   push:
     branches: [main, "fix/**"]
 
+concurrency:
+  group: skillsphere-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
