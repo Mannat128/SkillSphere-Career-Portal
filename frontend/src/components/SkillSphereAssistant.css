@@ -726,3 +726,22 @@
 .assistant-research-results article p { margin: 4px 0; }
 .assistant-research-results>button,.assistant-research-results article button { justify-self: start; border: 1px solid #5b7c3c; border-radius: 7px; padding: 6px 9px; color: #31451f; background: #f2f6eb; cursor: pointer; font-size: 10px; font-weight: 700; }
 .assistant-research-error { color: #a22; font-size: 12px; }
+
+
+.assistant-error button {
+  display: inline-flex;
+  align-items: center;
+  margin: 7px 0 0 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #26351A;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.assistant-error button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
