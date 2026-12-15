@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 
-const POPULAR_TECHS = ['Python', 'React', 'SQL', 'FastAPI', 'JavaScript'];
+const POPULAR_TECHS = ['Python', 'React', 'SQL', 'FastAPI', 'JavaScript', 'Java', 'Node.js', 'Data Structures', 'System Design', 'Machine Learning'];
 
 export default function MockInterviewPractice() {
   const [sessions, setSessions] = useState([]);
@@ -25,7 +25,6 @@ export default function MockInterviewPractice() {
 
   // New session form
   const [roleOrTech, setRoleOrTech] = useState('Python');
-  const [customTech, setCustomTech] = useState('');
   const [numQuestions, setNumQuestions] = useState(5);
   const [difficulty, setDifficulty] = useState('Medium');
   const [startingSession, setStartingSession] = useState(false);
@@ -59,7 +58,7 @@ export default function MockInterviewPractice() {
 
   const handleStartSession = async (e) => {
     e?.preventDefault();
-    const targetTech = roleOrTech === 'Other' ? customTech.trim() : roleOrTech;
+    const targetTech = roleOrTech.trim();
     if (!targetTech) {
       setErrorMsg('Please specify a technology or job role for the interview.');
       return;
@@ -252,35 +251,24 @@ export default function MockInterviewPractice() {
                         {tech}
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      onClick={() => setRoleOrTech('Other')}
-                      style={{
-                        padding: '8px 18px',
-                        borderRadius: '24px',
-                        border: roleOrTech === 'Other' ? '2px solid var(--primary-powder-blue-dark)' : '1px solid var(--border-soft)',
-                        background: roleOrTech === 'Other' ? 'var(--primary-powder-blue-light)' : '#FFFFFF',
-                        color: roleOrTech === 'Other' ? '#0F172A' : 'var(--text-secondary)',
-                        fontWeight: roleOrTech === 'Other' ? 700 : 500,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Custom Role...
-                    </button>
+
                   </div>
 
-                  {roleOrTech === 'Other' && (
-                    <div style={{ marginTop: '12px' }}>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. Docker, DevOps, Go, System Design"
-                        value={customTech}
-                        onChange={(e) => setCustomTech(e.target.value)}
-                        style={{ maxWidth: '400px' }}
-                      />
-                    </div>
-                  )}
+                  <div style={{ marginTop: '14px' }}>
+                    <label htmlFor="mock-interview-custom-role" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>
+                      Or enter any role / technology:
+                    </label>
+                    <input
+                      id="mock-interview-custom-role"
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Python Backend Developer, AWS, Cybersecurity, Data Analytics"
+                      value={roleOrTech}
+                      onChange={(e) => setRoleOrTech(e.target.value)}
+                      maxLength={150}
+                      required
+                    />
+                  </div>
                 </div>
 
                 {/* Difficulty & Count */}
@@ -311,7 +299,9 @@ export default function MockInterviewPractice() {
                     >
                       <option value="3">3 Questions (Quick Drill)</option>
                       <option value="5">5 Questions (Standard Mock)</option>
+                      <option value="8">8 Questions (Focused Practice)</option>
                       <option value="10">10 Questions (Comprehensive)</option>
+                      <option value="15">15 Questions (Deep Practice)</option>
                     </select>
                   </div>
                 </div>

@@ -14,10 +14,20 @@ from app.models.recruiter_assessment import (
 )
 from app.models.proctoring import ProctoringSession
 from app.models.proctoring_violation import ProctoringViolation
-from app.services.computer_vision_service import detect_objects
 
 
 logger = logging.getLogger(__name__)
+
+
+def detect_objects(image_bytes: bytes) -> dict:
+    """Load the heavyweight CV stack only when an assessment frame is analysed.
+
+    Keeping OpenCV, NumPy and Ultralytics out of application startup reduces
+    memory use and cold-start time for normal login, jobs and assistant traffic.
+    """
+    from app.services.computer_vision_service import detect_objects as run_detection
+
+    return run_detection(image_bytes)
 
 router = APIRouter(
     prefix="/candidate/first-round-assessments",

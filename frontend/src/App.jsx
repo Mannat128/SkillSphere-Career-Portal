@@ -28,6 +28,8 @@ const AssessmentResultView = lazy(() => import('./pages/candidate/AssessmentResu
 const SkillGapAnalysis = lazy(() => import('./pages/candidate/SkillGapAnalysis'));
 const MockInterviewPractice = lazy(() => import('./pages/candidate/MockInterviewPractice'));
 const TechnicalQuiz = lazy(() => import('./pages/candidate/TechnicalQuiz'));
+const CodingPlayground = lazy(() => import('./pages/candidate/CodingPlayground'));
+const LearningLab = lazy(() => import('./pages/candidate/LearningLab'));
 
 // Recruiter Pages
 const RecruiterDashboard = lazy(() => import('./pages/recruiter/RecruiterDashboard'));
@@ -137,6 +139,8 @@ export default function App() {
               path="/candidate/matching"
               element={<SkillGapAnalysis />}
             />
+            <Route path="/candidate/learning-lab" element={<LearningLab />} />
+            <Route path="/candidate/coding-playground" element={<CodingPlayground />} />
             <Route
               path="/candidate/interview-practice"
               element={<MockInterviewPractice />}

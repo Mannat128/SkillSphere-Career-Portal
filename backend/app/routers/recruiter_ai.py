@@ -1,5 +1,6 @@
 """Recruiter-only generative tools, separate from the rule-based platform assistant."""
 
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -9,6 +10,7 @@ from app.core.dependencies import get_current_recruiter
 from app.core.exceptions import SkillSphereException
 from app.models.recruiter import Recruiter
 from app.services.ai_service import AIService
+from app.core.config import settings
 
 
 router = APIRouter(prefix="/recruiter-ai", tags=["Recruiter AI Tools"])
@@ -39,3 +41,41 @@ def recruiter_ai_tools(request: RecruiterToolRequest, current_recruiter: Recruit
     if "result" not in result:
         raise SkillSphereException(502, "AI provider returned an invalid recruiter tool response.")
     return {"tool": request.tool, "result": result["result"], "caveats": result.get("caveats", [])}
+
+
+@router.get("/health")
+def recruiter_ai_health(
+    current_recruiter: Recruiter = Depends(get_current_recruiter),
+):
+    """Return safe Gemini configuration metadata; never expose credentials."""
+    return {
+        "provider": "google_gemini",
+        "configured": AIService.is_configured(),
+        "model": settings.GEMINI_MODEL,
+        "credential_source": (
+            "GEMINI_API_KEY" if settings.GEMINI_API_KEY
+            else "AI_API_KEY" if settings.AI_API_KEY
+            else None
+        ),
+    }
+
+
+@router.post("/test")
+def test_recruiter_ai_connection(
+    current_recruiter: Recruiter = Depends(get_current_recruiter),
+):
+    """Perform one minimal live Gemini request for an authenticated recruiter."""
+    started = time.monotonic()
+    result = AIService._parse_json(AIService._request_text(
+        'Return exactly this JSON object and no other text: {"ok": true}.',
+        system_prompt="You are performing a short connectivity check. Return only valid JSON.",
+    ))
+    if result.get("ok") is not True:
+        raise SkillSphereException(502, "Gemini connection test returned an unexpected response.")
+    return {
+        "success": True,
+        "provider": "google_gemini",
+        "model": settings.GEMINI_MODEL,
+        "latency_ms": round((time.monotonic() - started) * 1000),
+        "message": "Gemini generated a valid response.",
+    }

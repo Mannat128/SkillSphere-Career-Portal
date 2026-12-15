@@ -41,45 +41,6 @@ from app.services.ai_service import AIService
 
 router = APIRouter(prefix="/interviews", tags=["Interviews & Mock Practice"])
 
-# Curated Practice Questions by Technology
-CURATED_PRACTICE_QUESTIONS = {
-    "python": [
-        "Explain the difference between mutable and immutable data types in Python. How does this affect memory and function arguments?",
-        "How do Python decorators work under the hood? Write a practical use case.",
-        "What are Python generators and iterators? How does `yield` improve memory efficiency with large datasets?",
-        "Explain the Global Interpreter Lock (GIL) and how it affects multi-threaded Python programs.",
-        "How does Python's Garbage Collection work with reference counting and cyclic references?"
-    ],
-    "react": [
-        "Explain the Virtual DOM and React's reconciliation process (Fiber architecture).",
-        "What are the differences between `useEffect`, `useLayoutEffect`, and `useMemo`?",
-        "How would you optimize an expensive React component that re-renders frequently?",
-        "What is the difference between controlled and uncontrolled components in React forms?",
-        "How does React 18 automatic batching and Concurrent Mode improve UI responsiveness?"
-    ],
-    "sql": [
-        "What is database indexing and how do B-Tree and Hash indexes differ?",
-        "Explain ACID transactions and provide a scenario where isolation level matters.",
-        "What is the difference between INNER, LEFT, RIGHT, and FULL OUTER joins?",
-        "How would you diagnose and optimize a slow-running SQL query?",
-        "Explain database normalization from 1NF to 3NF."
-    ],
-    "fastapi": [
-        "How does FastAPI utilize Python type hints and Pydantic for validation and serialization?",
-        "Explain FastAPI's Dependency Injection system and how `Depends()` works.",
-        "What is the difference between synchronous (`def`) and asynchronous (`async def`) path operations in FastAPI?",
-        "How does FastAPI handle background tasks and error exceptions?",
-        "How do you implement JWT authentication middleware in FastAPI?"
-    ],
-    "javascript": [
-        "Explain JavaScript Event Loop, call stack, microtask queue, and macrotask queue.",
-        "What is lexical scope and how do closures work in modern JavaScript?",
-        "Explain prototypal inheritance and how it compares to ES6 classes.",
-        "What are Promises and how does `async/await` syntax sugar work?",
-        "What are the differences between `var`, `let`, and `const` regarding hoisting and scope?"
-    ]
-}
-
 # --- Recruiter Scheduled Interviews ---
 
 @router.get("", response_model=List[InterviewResponse])
@@ -268,36 +229,30 @@ def start_mock_interview(
     db: Session = Depends(get_db)
 ):
     """
-    Start an interactive Mock Interview session for a chosen technology or role.
-    Generates tailored questions from curated question sets.
+    Start a personalized interview using freshly generated Gemini questions.
+    No session is written unless the complete requested question set validates.
     """
-    tech_key = req.role_or_tech.lower().strip()
-    questions_pool = CURATED_PRACTICE_QUESTIONS.get(tech_key)
-    if not questions_pool:
-        # Default question pool if technology is not in dictionary
-        questions_pool = [
-            f"Explain how you design scalable architectures when building applications with {req.role_or_tech}.",
-            f"What are the most common performance bottlenecks in {req.role_or_tech} and how do you resolve them?",
-            f"Describe a complex technical challenge you solved using {req.role_or_tech}.",
-            f"How do you test and ensure code quality in {req.role_or_tech} projects?",
-            f"What best practices do you follow for security and error handling in {req.role_or_tech}?"
-        ]
+    questions_pool = AIService.generate_interview_questions(
+        role_or_tech=req.role_or_tech,
+        difficulty=req.difficulty,
+        count=req.num_questions,
+    )
 
     session = InterviewSession(
         candidate_id=candidate.id,
-        role_or_tech=req.role_or_tech,
-        total_questions=min(len(questions_pool), req.num_questions)
+        role_or_tech=req.role_or_tech.strip(),
+        total_questions=len(questions_pool)
     )
     db.add(session)
     db.commit()
     db.refresh(session)
 
     # Add questions
-    for q_text in questions_pool[:req.num_questions]:
+    for generated in questions_pool:
         q = InterviewQuestion(
             session_id=session.id,
-            question_text=q_text,
-            category="Technical",
+            question_text=generated["question"],
+            category=generated.get("category", "Technical"),
             difficulty=req.difficulty
         )
         db.add(q)

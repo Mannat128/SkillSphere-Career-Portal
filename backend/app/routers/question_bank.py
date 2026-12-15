@@ -47,6 +47,12 @@ class AIGenerateRequest(BaseModel):
         "Code Snippet",
         "Fill in the Blank",
         "Scenario-based",
+        "Debugging",
+        "Output Prediction",
+        "Code Review",
+        "API Design",
+        "Database Query",
+        "Security Scenario",
     ] = "Mixed"
     provider: Optional[
         Literal["google_gemini", "gemini"]

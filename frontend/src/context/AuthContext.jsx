@@ -3,6 +3,18 @@ import api from '../services/api';
 
 const AuthContext = createContext(null);
 
+const isTokenExpired = (token) => {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return true;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = JSON.parse(window.atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+    return !Number.isFinite(Number(decoded.exp)) || Number(decoded.exp) <= Math.floor(Date.now() / 1000);
+  } catch {
+    return true;
+  }
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
@@ -14,11 +26,17 @@ export const AuthProvider = ({ children }) => {
     const savedUser = localStorage.getItem('skillsphere_user');
     if (savedToken && savedUser) {
       try {
+        const parsedUser = JSON.parse(savedUser);
+        if (!parsedUser || typeof parsedUser !== 'object' || isTokenExpired(savedToken)) {
+          throw new Error('Stored session is invalid or expired.');
+        }
         setToken(savedToken);
-        setUser(JSON.parse(savedUser));
-      } catch (e) {
+        setUser(parsedUser);
+      } catch {
         localStorage.removeItem('skillsphere_token');
         localStorage.removeItem('skillsphere_user');
+        setToken(null);
+        setUser(null);
       }
     }
     setLoading(false);

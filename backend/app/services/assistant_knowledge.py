@@ -18,7 +18,8 @@ PUBLIC_ROUTES = {
         "/candidate/jobs": "Explore jobs", "/candidate/saved-jobs": "Saved jobs",
         "/candidate/applications": "My applications", "/candidate/assessments": "First round assessments",
         "/candidate/technical-assessments": "Technical quizzes", "/candidate/matching": "Skill gap analysis",
-        "/candidate/interview-practice": "Interview practice", "/candidate/support": "Support Center",
+        "/candidate/interview-practice": "Interview practice", "/candidate/learning-lab": "Practice Lab",
+        "/candidate/coding-playground": "Coding Playground", "/candidate/support": "Support Center",
     },
     "recruiter": {
         "/recruiter/dashboard": "Recruiter dashboard", "/recruiter/company": "Company profile",
@@ -86,6 +87,18 @@ TOPICS = {
         "aliases": ["interview practice", "practice interview", "mock interview", "interview questions practice", "इंटरव्यू अभ्यास", "interview ki practice", "práctica de entrevista", "entretien pratique", "நேர்காணல் பயிற்சி", "সাক্ষাৎকার অনুশীলন"],
         "guidance": "Open Interview Practice to start a practice session and review the prompts shown there.",
         "guidance_hi": "अभ्यास सत्र शुरू करने और वहां दिए गए prompts देखने के लिए Interview Practice खोलें।",
+    },
+    "learning_lab": {
+        "route": "/candidate/learning-lab", "roles": {"candidate"},
+        "aliases": ["practice lab", "learning lab", "practice center", "learning hub", "coding practice", "career practice", "practice modules", "practice lab kaha", "practice lab kahan hai", "प्रैक्टिस लैब", "अभ्यास केंद्र"],
+        "guidance": "Open Practice Lab to choose between Technical Quiz, Coding Playground, and Interview Practice. These are personal learning tools and are separate from official recruiter-assigned assessments.",
+        "guidance_hi": "Technical Quiz, Coding Playground और Interview Practice में से चुनने के लिए Practice Lab खोलें। ये personal learning tools हैं और recruiter द्वारा दिए गए official assessments से अलग हैं।",
+    },
+    "coding_playground": {
+        "route": "/candidate/coding-playground", "roles": {"candidate"},
+        "aliases": ["coding playground", "code practice", "coding exercises", "fill in the code", "predict output", "debugging practice", "practice debugging", "debugging exercises", "debug code", "code editor", "coding challenge", "कोडिंग अभ्यास"],
+        "guidance": "Open Coding Playground for guided fill-in-the-code, output-prediction, and debugging exercises. The current practice page checks guided answers; it is not a secure arbitrary-code execution service.",
+        "guidance_hi": "Fill-in-the-code, output prediction और debugging अभ्यास के लिए Coding Playground खोलें। मौजूदा पेज guided answers check करता है; यह arbitrary code चलाने वाला secure execution service नहीं है।",
     },
     "technical_quizzes": {
         "route": "/candidate/technical-assessments", "roles": {"candidate"},

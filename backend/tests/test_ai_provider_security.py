@@ -201,3 +201,70 @@ def test_gemini_model_and_http_failure_details_are_sanitized(monkeypatch):
     assert error.value.status_code == 404
     assert "model or endpoint" in error.value.detail
     assert "provider details" not in error.value.detail
+
+def test_ai_health_reports_configuration_without_exposing_secret(monkeypatch):
+    from app.routers.recruiter_ai import recruiter_ai_health
+    from app.models.recruiter import Recruiter
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(settings, "AI_API_KEY", "synthetic-secret")
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-3.8-flash")
+    result = recruiter_ai_health(current_recruiter=Recruiter())
+    assert result == {
+        "provider": "google_gemini",
+        "configured": True,
+        "model": "gemini-3.8-flash",
+        "credential_source": "AI_API_KEY",
+    }
+    assert "synthetic-secret" not in str(result)
+
+
+def test_ai_live_test_returns_sanitized_success(monkeypatch):
+    from app.routers.recruiter_ai import test_recruiter_ai_connection
+    from app.models.recruiter import Recruiter
+    monkeypatch.setattr(AIService, "_request_text", lambda *_args, **_kwargs: '{"ok": true}')
+    result = test_recruiter_ai_connection(current_recruiter=Recruiter())
+    assert result["success"] is True
+    assert result["provider"] == "google_gemini"
+    assert result["latency_ms"] >= 0
+
+
+def test_interview_question_generation_returns_exact_unique_role_specific_questions(monkeypatch):
+    from app.services.ai_service import AIService
+    response = {
+        "questions": [
+            {"question": "How would you debug a slow FastAPI endpoint?", "category": "Performance"},
+            {"question": "How would you design authentication for a FastAPI service?", "category": "Security"},
+            {"question": "How do you test async database operations in FastAPI?", "category": "Testing"},
+        ]
+    }
+    monkeypatch.setattr(AIService, "_request_text", lambda *_args, **_kwargs: __import__("json").dumps(response))
+    result = AIService.generate_interview_questions("FastAPI Backend Developer", "Medium", 3)
+    assert len(result) == 3
+    assert result[0]["category"] == "Performance"
+
+
+@pytest.mark.parametrize("role,difficulty,count", [
+    ("x", "Medium", 3),
+    ("Python", "Expert", 3),
+    ("Python", "Medium", 2),
+    ("Python", "Medium", 16),
+])
+def test_interview_question_generation_rejects_invalid_inputs(monkeypatch, role, difficulty, count):
+    called = []
+    monkeypatch.setattr(AIService, "_request_text", lambda *_args, **_kwargs: called.append(True))
+    with pytest.raises(SkillSphereException):
+        AIService.generate_interview_questions(role, difficulty, count)
+    assert called == []
+
+
+def test_interview_question_generation_rejects_duplicate_or_incomplete_ai_output(monkeypatch):
+    import json
+    response = {"questions": [
+        {"question": "Explain Python async execution and event loops clearly."},
+        {"question": "Explain Python async execution and event loops clearly."},
+        {"question": "Short"},
+    ]}
+    monkeypatch.setattr(AIService, "_request_text", lambda *_args, **_kwargs: json.dumps(response))
+    with pytest.raises(SkillSphereException) as error:
+        AIService.generate_interview_questions("Python Backend Developer", "Medium", 3)
+    assert error.value.status_code == 502
