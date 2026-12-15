@@ -14,6 +14,8 @@ from app.models.interview import InterviewSession, InterviewQuestion
 from app.models.user import User, UserRole
 from app.routers.matching import compare_multi_jobs, analyze_resume
 from app.routers.interviews import submit_mock_answer
+from app.routers.applications import apply_for_job
+from app.schemas.application import ApplicationCreate
 from app.routers.resumes import (
     _authorize_resume_read,
     get_resume_detail,
@@ -375,3 +377,41 @@ def test_candidate_cannot_submit_answers_to_another_candidates_mock_question(iso
             candidate=candidate,
             db=db,
         )
+
+
+
+def test_candidate_cannot_apply_with_another_candidates_resume(isolated_db):
+    db, candidate, foreign_resume = isolated_db
+    recruiter_user = User(
+        email="application-recruiter@example.test",
+        hashed_password="unused",
+        full_name="Synthetic Recruiter",
+        role=UserRole.RECRUITER,
+    )
+    company = Company(name="Synthetic Application Security Co")
+    db.add_all([recruiter_user, company])
+    db.flush()
+    recruiter = Recruiter(user_id=recruiter_user.id, company_id=company.id)
+    db.add(recruiter)
+    db.flush()
+    job = Job(
+        recruiter_id=recruiter.id,
+        company_id=company.id,
+        title="Synthetic Published Role",
+        description="A published role for the resume ownership test.",
+        location="Remote",
+        status=JobStatusEnum.PUBLISHED,
+    )
+    db.add(job)
+    db.commit()
+
+    with pytest.raises(NotFoundException):
+        apply_for_job(
+            job_id=job.id,
+            req=ApplicationCreate(resume_id=foreign_resume.id),
+            candidate=candidate,
+            current_user=candidate.user,
+            db=db,
+        )
+
+    assert db.query(Application).filter(Application.job_id == job.id).count() == 0
