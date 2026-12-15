@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from app.core.security import get_password_hash, verify_password
+from app.core.exceptions import BadRequestException
 from app.database.base import Base
 from app.models.audit import AuditLog
 from app.models.user import EmailVerificationToken, PasswordResetToken, User, UserRole
@@ -135,7 +136,7 @@ def test_email_verification_token_is_hashed_and_single_use(reset_db):
     assert user.is_verified is True
     assert token_record.is_used is True
 
-    with pytest.raises(Exception):
+    with pytest.raises(BadRequestException):
         auth.verify_email(VerifyEmailRequest(token=raw_token), reset_db)
 
 
