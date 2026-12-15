@@ -47,6 +47,7 @@ export default function Sidebar({ collapsed = false, onToggle }) {
     ['/admin/jobs', 'Job Moderation', Briefcase],
     ['/admin/pending-approvals', 'Pending Approvals', ClipboardCheck],
     ['/admin/audit-logs', 'Audit Logs', FileSpreadsheet],
+    ['/admin/proctoring', 'Proctoring Review', ShieldCheck],
     ['/admin/chatbot-feedback', 'Assistant Feedback', MessageSquareWarning],
     ['/admin/support', 'Support Center', MessageCircle]
   ];
