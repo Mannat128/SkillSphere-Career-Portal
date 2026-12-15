@@ -53,7 +53,7 @@ class MockInterviewQuestionResponse(BaseModel):
     difficulty: str
 
 class MockInterviewAnswerSubmit(BaseModel):
-    answer_text: str = Field(..., min_length=5)
+    answer_text: str = Field(..., min_length=5, max_length=6000)
 
 class MockInterviewFeedbackResponse(BaseModel):
     question_id: int
