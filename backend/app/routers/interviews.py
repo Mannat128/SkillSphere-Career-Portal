@@ -268,36 +268,30 @@ def start_mock_interview(
     db: Session = Depends(get_db)
 ):
     """
-    Start an interactive Mock Interview session for a chosen technology or role.
-    Generates tailored questions from curated question sets.
+    Start a personalized interview using freshly generated Gemini questions.
+    No session is written unless the complete requested question set validates.
     """
-    tech_key = req.role_or_tech.lower().strip()
-    questions_pool = CURATED_PRACTICE_QUESTIONS.get(tech_key)
-    if not questions_pool:
-        # Default question pool if technology is not in dictionary
-        questions_pool = [
-            f"Explain how you design scalable architectures when building applications with {req.role_or_tech}.",
-            f"What are the most common performance bottlenecks in {req.role_or_tech} and how do you resolve them?",
-            f"Describe a complex technical challenge you solved using {req.role_or_tech}.",
-            f"How do you test and ensure code quality in {req.role_or_tech} projects?",
-            f"What best practices do you follow for security and error handling in {req.role_or_tech}?"
-        ]
+    questions_pool = AIService.generate_interview_questions(
+        role_or_tech=req.role_or_tech,
+        difficulty=req.difficulty,
+        count=req.num_questions,
+    )
 
     session = InterviewSession(
         candidate_id=candidate.id,
-        role_or_tech=req.role_or_tech,
-        total_questions=min(len(questions_pool), req.num_questions)
+        role_or_tech=req.role_or_tech.strip(),
+        total_questions=len(questions_pool)
     )
     db.add(session)
     db.commit()
     db.refresh(session)
 
     # Add questions
-    for q_text in questions_pool[:req.num_questions]:
+    for generated in questions_pool:
         q = InterviewQuestion(
             session_id=session.id,
-            question_text=q_text,
-            category="Technical",
+            question_text=generated["question"],
+            category=generated.get("category", "Technical"),
             difficulty=req.difficulty
         )
         db.add(q)
