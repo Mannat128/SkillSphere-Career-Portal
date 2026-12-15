@@ -65,19 +65,20 @@ def test_gemini_success_uses_secure_header_and_bounded_timeout(monkeypatch):
     assert kwargs["json"]["systemInstruction"]["parts"][0]["text"] == "synthetic system prompt"
     assert isinstance(kwargs["timeout"], httpx.Timeout)
     assert kwargs["timeout"].read <= AI_ATTEMPT_TIMEOUT_SECONDS
-    assert AI_REQUEST_BUDGET_SECONDS < 30
+    assert AI_REQUEST_BUDGET_SECONDS == 36
 
 
 @pytest.mark.parametrize("status_code", [408, 429, 500, 501, 502, 503, 504, 599])
 def test_transient_status_retries_once_then_succeeds(monkeypatch, status_code):
     client = StubClient([
         httpx.Response(status_code, json={"error": {"message": "provider body must not be logged"}}),
+        httpx.Response(status_code, json={"error": {"message": "provider body must not be logged"}}),
         httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "retry succeeded"}]}}]}),
     ])
     configure_gemini(monkeypatch, client)
 
     assert AIService._request_text("synthetic prompt") == "retry succeeded"
-    assert len(client.requests) == 2
+    assert len(client.requests) == 3
 
 
 def test_retry_after_is_honored_for_rate_limit(monkeypatch):
@@ -158,7 +159,7 @@ def test_permanent_http_errors_are_not_retried(monkeypatch, status_code):
 
 @pytest.mark.parametrize("exception", [httpx.ReadTimeout("synthetic timeout"), httpx.ConnectError("synthetic network error")])
 def test_timeout_and_network_failures_retry_once_then_return_clear_error(monkeypatch, exception):
-    client = StubClient([exception, exception])
+    client = StubClient([exception, exception, exception])
     configure_gemini(monkeypatch, client)
 
     with pytest.raises(SkillSphereException) as error:
@@ -166,7 +167,7 @@ def test_timeout_and_network_failures_retry_once_then_return_clear_error(monkeyp
 
     assert error.value.status_code in {503, 504}
     assert "Gemini" in error.value.detail
-    assert len(client.requests) == 2
+    assert len(client.requests) == 3
 
 
 def test_repeated_503_returns_sanitized_error_and_safe_diagnostics(monkeypatch, caplog):
@@ -175,6 +176,7 @@ def test_repeated_503_returns_sanitized_error_and_safe_diagnostics(monkeypatch, 
     client = StubClient([
         httpx.Response(503, headers={"x-request-id": "req-123"}, json={"error": {"message": key}}),
         httpx.Response(503, headers={"x-request-id": "req-456"}, json={"error": {"message": prompt}}),
+        httpx.Response(503, headers={"x-request-id": "req-789"}, json={"error": {"message": prompt}}),
     ])
     configure_gemini(monkeypatch, client)
 
@@ -187,7 +189,7 @@ def test_repeated_503_returns_sanitized_error_and_safe_diagnostics(monkeypatch, 
     assert prompt not in error.value.detail
     assert key not in caplog.text
     assert prompt not in caplog.text
-    assert "req-456" in caplog.text
+    assert "req-789" in caplog.text
     assert all("generativelanguage.googleapis.com" in url for url, _ in client.requests)
 
 
