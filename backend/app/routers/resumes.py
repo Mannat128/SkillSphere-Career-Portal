@@ -128,9 +128,9 @@ async def upload_resume(
         raise BadRequestException(f"Unsupported MIME type: {file.content_type}")
 
     # Read content and validate size (Max 10 MB)
-    contents = await file.read()
-    file_size = len(contents)
     max_bytes = settings.MAX_FILE_SIZE_MB * 1024 * 1024
+    contents = await file.read(max_bytes + 1)
+    file_size = len(contents)
 
     if file_size > max_bytes:
         raise BadRequestException(
