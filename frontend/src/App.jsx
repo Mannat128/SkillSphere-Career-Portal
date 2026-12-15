@@ -139,6 +139,8 @@ export default function App() {
               path="/candidate/matching"
               element={<SkillGapAnalysis />}
             />
+            <Route path="/candidate/learning-lab" element={<LearningLab />} />
+            <Route path="/candidate/coding-playground" element={<CodingPlayground />} />
             <Route
               path="/candidate/interview-practice"
               element={<MockInterviewPractice />}
