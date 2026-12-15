@@ -244,7 +244,10 @@ def get_job_detail(
     db: Session = Depends(get_db)
 ):
     """View full job description and requirements."""
-    job = db.query(Job).filter(Job.id == job_id).first()
+    job = db.query(Job).filter(
+        Job.id == job_id,
+        Job.status == JobStatusEnum.PUBLISHED,
+    ).first()
 
     if not job:
         raise NotFoundException("Job")
@@ -281,7 +284,10 @@ def bookmark_job(
     db: Session = Depends(get_db)
 ):
     """Save / bookmark a job to candidate's wishlist."""
-    job = db.query(Job).filter(Job.id == job_id).first()
+    job = db.query(Job).filter(
+        Job.id == job_id,
+        Job.status == JobStatusEnum.PUBLISHED,
+    ).first()
 
     if not job:
         raise NotFoundException("Job")
