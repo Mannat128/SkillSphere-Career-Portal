@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Literal
 import datetime
 from pydantic import BaseModel, Field
 from app.models.interview import InterviewStatusEnum
@@ -42,9 +42,9 @@ class InterviewResponse(BaseModel):
 
 # Mock Interview Schemas
 class MockInterviewStartRequest(BaseModel):
-    role_or_tech: str = Field(..., min_length=2)
-    difficulty: str = "Intermediate"
-    num_questions: int = 5
+    role_or_tech: str = Field(..., min_length=2, max_length=150)
+    difficulty: Literal["Beginner", "Intermediate", "Advanced", "Easy", "Medium", "Hard"] = "Intermediate"
+    num_questions: int = Field(5, ge=3, le=15)
 
 class MockInterviewQuestionResponse(BaseModel):
     id: int
