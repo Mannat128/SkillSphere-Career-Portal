@@ -434,6 +434,12 @@ class AIService:
             "Code Snippet",
             "Fill in the Blank",
             "Scenario-based",
+            "Debugging",
+            "Output Prediction",
+            "Code Review",
+            "API Design",
+            "Database Query",
+            "Security Scenario",
         }
 
         # Validate difficulty
@@ -474,8 +480,9 @@ Difficulty: {difficulty}.
 Question style: {question_type}.
 
 If style is Mixed, include a balanced mix of conceptual,
-code-snippet, fill-in-the-blank and scenario-based questions
-where appropriate.
+code-snippet, fill-in-the-blank, debugging, output-prediction,
+code-review and real-world scenario questions where appropriate.
+For a selected specialized style, make every question clearly match it.
 
 All questions must be objective MCQs.
 
@@ -489,7 +496,9 @@ and exactly one unambiguous correct answer.
 
 For every question:
 - question_type must be exactly one of:
-  Conceptual, Code Snippet, Fill in the Blank, Scenario-based.
+  Conceptual, Code Snippet, Fill in the Blank, Scenario-based,
+  Debugging, Output Prediction, Code Review, API Design,
+  Database Query, Security Scenario.
 - marks must be a positive number.
 - correct_answer must be exactly A, B, C, or D.
 - explanation must support the correct answer.
