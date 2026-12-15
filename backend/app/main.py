@@ -5,7 +5,6 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -120,11 +119,9 @@ SUPPORT_ATTACHMENT_DIR = (
 os.makedirs(PRIVATE_RECORDING_DIR, exist_ok=True)
 os.makedirs(SUPPORT_ATTACHMENT_DIR, exist_ok=True)
 
-app.mount(
-    "/uploads",
-    StaticFiles(directory=settings.UPLOAD_DIR),
-    name="uploads",
-)
+# Resume files are private and must only be served by the authenticated
+# /api/v1/resumes/{resume_id}/download endpoint. Do not mount UPLOAD_DIR as
+# public static content: it is the storage directory for candidate resumes.
 
 
 api_v1 = settings.API_V1_PREFIX
