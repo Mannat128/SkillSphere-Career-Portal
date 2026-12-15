@@ -711,39 +711,66 @@ Do not include Markdown or text outside JSON.
         difficulty: str = "Intermediate",
         count: int = 5,
     ) -> List[Dict[str, str]]:
+        """Generate a role-specific, non-repetitive interview set with Gemini."""
+        role = (role_or_tech or "").strip()
+        allowed_difficulties = {
+            "Beginner", "Intermediate", "Advanced", "Easy", "Medium", "Hard"
+        }
+        if len(role) < 2 or len(role) > 150:
+            raise SkillSphereException(400, "Enter a role or technology between 2 and 150 characters.")
+        if difficulty not in allowed_difficulties:
+            raise SkillSphereException(400, "Choose Beginner, Intermediate, or Advanced difficulty.")
+        if not isinstance(count, int) or not 3 <= count <= 15:
+            raise SkillSphereException(400, "Interview question count must be between 3 and 15.")
 
-        prompt = (
-            f"Generate {count} interview questions for "
-            f"{role_or_tech} at {difficulty} difficulty. "
-            'Return JSON {"questions":[{"question":"..."}]}.'
-        )
+        prompt = f"""
+Create exactly {count} original technical interview questions for: {role}.
+Difficulty: {difficulty}.
 
-        data = cls._parse_json(
-            cls._request_text(prompt)
-        )
+Requirements:
+- Tailor every question to the specified role or technology, not generic interview filler.
+- Cover a balanced mix of fundamentals, practical implementation, debugging,
+  real-world scenarios, trade-offs, and (where relevant) system design.
+- Progress from foundational to more challenging questions.
+- Avoid duplicates, near-duplicates, trivia, and ambiguous wording.
+- Do not include answers or hints; the candidate will answer independently.
+- Keep each question concise, specific, and suitable for a live interview.
 
+Return valid JSON only:
+{{"questions":[{{"question":"...","category":"...","difficulty":"{difficulty}"}}]}}
+"""
+        data = cls._parse_json(cls._request_text(
+            prompt,
+            system_prompt=(
+                "You are a senior technical interviewer. Generate realistic, "
+                "role-specific questions and never invent claims about a candidate. "
+                "Return only valid JSON."
+            ),
+        ))
         questions = data.get("questions", [])
-
         if not isinstance(questions, list):
-            raise SkillSphereException(
-                502,
-                "AI returned an invalid interview questions list."
-            )
+            raise SkillSphereException(502, "AI returned an invalid interview questions list.")
 
-        validated_questions = []
-
+        validated = []
+        seen = set()
         for item in questions:
-
             if not isinstance(item, dict):
                 continue
+            question = str(item.get("question", "")).strip()
+            normalized = re.sub(r"\\W+", " ", question.casefold()).strip()
+            if len(question) < 12 or not normalized or normalized in seen:
+                continue
+            seen.add(normalized)
+            validated.append({
+                "question": question,
+                "category": str(item.get("category") or "Technical").strip()[:100] or "Technical",
+            })
+            if len(validated) == count:
+                break
 
-            question = str(
-                item.get("question", "")
-            ).strip()
-
-            if question:
-                validated_questions.append({
-                    "question": question
-                })
-
-        return validated_questions
+        if len(validated) != count:
+            raise SkillSphereException(
+                502,
+                f"Gemini returned only {len(validated)} valid unique interview questions out of {count}. Please try again.",
+            )
+        return validated
