@@ -15,6 +15,8 @@ from sqlalchemy import or_, and_, desc
 
 from app.database.session import get_db
 from app.core.dependencies import get_current_user, require_role
+
+MAX_QUESTION_FILE_SIZE = 10 * 1024 * 1024
 from app.core.exceptions import (
     NotFoundException,
     BadRequestException,
@@ -581,10 +583,12 @@ async def preview_bulk_upload(
     if not (filename.endswith(".csv") or filename.endswith(".xlsx")):
         raise BadRequestException("Upload a CSV or XLSX file.")
 
-    content = await file.read()
+    content = await file.read(MAX_QUESTION_FILE_SIZE + 1)
 
     if not content:
         raise BadRequestException("Uploaded file is empty.")
+    if len(content) > MAX_QUESTION_FILE_SIZE:
+        raise BadRequestException("Question import file cannot exceed 10 MB.")
 
     existing_texts = get_existing_question_texts(db, current_user)
 
