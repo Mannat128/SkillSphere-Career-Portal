@@ -31,6 +31,9 @@ jobs:
         env:
           APP_ENV: test
           SECRET_KEY: ci-test-secret-key-not-for-production
+          ADMIN_NAME: CI Admin
+          ADMIN_EMAIL: admin@example.test
+          ADMIN_PASSWORD: ci-only-not-a-real-password
           DATABASE_HOST: localhost
           DATABASE_NAME: skillsphere_test
           DATABASE_USER: ci
