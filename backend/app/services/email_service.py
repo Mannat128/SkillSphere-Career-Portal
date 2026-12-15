@@ -158,7 +158,7 @@ class EmailService:
             f"using this link: {verify_url}\nToken: {token}"
         )
 
-        return cls.send_email(to_email, subject, html, plain)
+        return cls.send_email(to_email, subject, html, plain, sensitive=True)
 
     # ---------------------------------------------------------
     @classmethod
