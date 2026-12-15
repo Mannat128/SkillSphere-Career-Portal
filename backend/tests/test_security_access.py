@@ -349,6 +349,25 @@ def test_unpublished_jobs_are_not_publicly_readable_or_bookmarkable(isolated_db)
     with pytest.raises(NotFoundException):
         bookmark_job(job.id, candidate, db)
 
+    from app.routers.matching import analyze_resume
+    own_resume = Resume(
+        candidate_id=candidate.id,
+        file_name="candidate-private.pdf",
+        original_filename="candidate-private.pdf",
+        file_path="/not-read-by-test/candidate-private.pdf",
+        file_size=1,
+        mime_type="application/pdf",
+    )
+    db.add(own_resume)
+    db.commit()
+    with pytest.raises(NotFoundException):
+        analyze_resume(
+            resume_id=own_resume.id,
+            job_id=job.id,
+            candidate=candidate,
+            db=db,
+        )
+
 
 
 def test_candidate_cannot_submit_answers_to_another_candidates_mock_question(isolated_db):
