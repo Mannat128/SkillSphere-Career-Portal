@@ -329,8 +329,17 @@ def submit_mock_answer(
     Calls AIService for evaluation. If no AI API key is configured,
     returns a clear feature-unavailable notice without pretending AI succeeded.
     """
-    question = db.query(InterviewQuestion).filter(InterviewQuestion.id == question_id).first()
+    question = (
+        db.query(InterviewQuestion)
+        .join(InterviewSession, InterviewQuestion.session_id == InterviewSession.id)
+        .filter(
+            InterviewQuestion.id == question_id,
+            InterviewSession.candidate_id == candidate.id,
+        )
+        .first()
+    )
     if not question:
+        # Do not reveal whether another candidate's question ID exists.
         raise NotFoundException("Interview Question")
 
     # Call AI evaluation
