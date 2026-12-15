@@ -5,6 +5,7 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -109,6 +110,11 @@ app = FastAPI(
 
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 
+# Candidate profile pictures are intentionally public; resume documents are not.
+# Expose only the avatars subdirectory, never the complete uploads directory.
+AVATAR_DIR = os.path.join(settings.UPLOAD_DIR, "avatars")
+os.makedirs(AVATAR_DIR, exist_ok=True)
+
 # Ensure private directories (recordings and support attachments) are safely created
 PRIVATE_RECORDING_DIR = (
     os.path.join(os.path.dirname(os.path.abspath(settings.UPLOAD_DIR)), "private_proctoring_recordings")
@@ -119,9 +125,14 @@ SUPPORT_ATTACHMENT_DIR = (
 os.makedirs(PRIVATE_RECORDING_DIR, exist_ok=True)
 os.makedirs(SUPPORT_ATTACHMENT_DIR, exist_ok=True)
 
-# Resume files are private and must only be served by the authenticated
-# /api/v1/resumes/{resume_id}/download endpoint. Do not mount UPLOAD_DIR as
-# public static content: it is the storage directory for candidate resumes.
+# Public profile images are served from their isolated directory only.
+# Resume files in UPLOAD_DIR's root remain private and use the authenticated
+# /api/v1/resumes/{resume_id}/download endpoint.
+app.mount(
+    "/uploads/avatars",
+    StaticFiles(directory=AVATAR_DIR),
+    name="public-avatars",
+)
 
 
 api_v1 = settings.API_V1_PREFIX
