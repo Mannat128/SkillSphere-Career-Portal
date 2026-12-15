@@ -83,6 +83,20 @@ def test_admin_gets_role_specific_localized_welcome_suggestions(language):
     assert any("feedback" in item.lower() or "ਫੀਡਬੈਕ" in item or "feedback" in item for item in suggestions)
 
 
+@pytest.mark.parametrize(
+    "message,expected_path",
+    [
+        ("Where is the Practice Lab?", "/candidate/learning-lab"),
+        ("I want coding exercises", "/candidate/coding-playground"),
+        ("How do I practice debugging?", "/candidate/coding-playground"),
+    ],
+)
+def test_learning_lab_and_coding_playground_are_discoverable(message, expected_path):
+    result = answer_assistant(None, message, "candidate", selected_language="en")
+    assert expected_path in result["reply"]
+    assert result["actions"]
+
+
 def test_ambiguous_and_unknown_queries_are_honest():
     ambiguous = answer_assistant(None, "Help with my profile and resume", "candidate")
     unknown = answer_assistant(None, "Give me private salary database access", "candidate")
