@@ -10,8 +10,10 @@ from app.models.resume import Resume, ResumeOCRResult
 from app.models.recruiter import Company, Recruiter
 from app.models.job import Job, JobStatusEnum
 from app.models.application import Application
+from app.models.interview import InterviewSession, InterviewQuestion
 from app.models.user import User, UserRole
 from app.routers.matching import compare_multi_jobs, analyze_resume
+from app.routers.interviews import submit_mock_answer
 from app.routers.resumes import (
     _authorize_resume_read,
     get_resume_detail,
@@ -307,10 +309,9 @@ def test_admin_and_resume_owner_can_read_resume(isolated_db):
 
 def test_resume_upload_directory_is_not_publicly_mounted():
     """Private candidate resumes must never be exposed by a static file route."""
-    assert not any(
-        getattr(route, "path", None) == "/uploads"
-        for route in app.routes
-    )
+    route_paths = {getattr(route, "path", None) for route in app.routes}
+    assert "/uploads" not in route_paths
+    assert "/uploads/avatars" in route_paths
 
 
 def test_unpublished_jobs_are_not_publicly_readable_or_bookmarkable(isolated_db):
@@ -345,3 +346,32 @@ def test_unpublished_jobs_are_not_publicly_readable_or_bookmarkable(isolated_db)
 
     with pytest.raises(NotFoundException):
         bookmark_job(job.id, candidate, db)
+
+
+
+def test_candidate_cannot_submit_answers_to_another_candidates_mock_question(isolated_db):
+    db, candidate, _foreign_resume = isolated_db
+    other_candidate = db.query(Candidate).filter(Candidate.user_id == 1002).one()
+    foreign_session = InterviewSession(
+        candidate_id=other_candidate.id,
+        role_or_tech="Python",
+        total_questions=1,
+    )
+    db.add(foreign_session)
+    db.flush()
+    foreign_question = InterviewQuestion(
+        session_id=foreign_session.id,
+        question_text="Explain Python generators.",
+        category="Technical",
+        difficulty="Intermediate",
+    )
+    db.add(foreign_question)
+    db.commit()
+
+    with pytest.raises(NotFoundException):
+        submit_mock_answer(
+            question_id=foreign_question.id,
+            req=type("AnswerRequest", (), {"answer_text": "A synthetic answer"})(),
+            candidate=candidate,
+            db=db,
+        )
