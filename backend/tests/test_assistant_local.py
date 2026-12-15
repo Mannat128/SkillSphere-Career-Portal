@@ -93,8 +93,7 @@ def test_admin_gets_role_specific_localized_welcome_suggestions(language):
 )
 def test_learning_lab_and_coding_playground_are_discoverable(message, expected_path):
     result = answer_assistant(None, message, "candidate", selected_language="en")
-    assert expected_path in result["reply"]
-    assert result["actions"]
+    assert any(action.get("path") == expected_path for action in result["actions"])
 
 
 def test_ambiguous_and_unknown_queries_are_honest():
