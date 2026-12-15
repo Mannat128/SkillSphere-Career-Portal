@@ -110,6 +110,11 @@ app = FastAPI(
 
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 
+# Candidate profile pictures are intentionally public; resume documents are not.
+# Expose only the avatars subdirectory, never the complete uploads directory.
+AVATAR_DIR = os.path.join(settings.UPLOAD_DIR, "avatars")
+os.makedirs(AVATAR_DIR, exist_ok=True)
+
 # Ensure private directories (recordings and support attachments) are safely created
 PRIVATE_RECORDING_DIR = (
     os.path.join(os.path.dirname(os.path.abspath(settings.UPLOAD_DIR)), "private_proctoring_recordings")
@@ -120,10 +125,13 @@ SUPPORT_ATTACHMENT_DIR = (
 os.makedirs(PRIVATE_RECORDING_DIR, exist_ok=True)
 os.makedirs(SUPPORT_ATTACHMENT_DIR, exist_ok=True)
 
+# Public profile images are served from their isolated directory only.
+# Resume files in UPLOAD_DIR's root remain private and use the authenticated
+# /api/v1/resumes/{resume_id}/download endpoint.
 app.mount(
-    "/uploads",
-    StaticFiles(directory=settings.UPLOAD_DIR),
-    name="uploads",
+    "/uploads/avatars",
+    StaticFiles(directory=AVATAR_DIR),
+    name="public-avatars",
 )
 
 

@@ -51,7 +51,30 @@ def apply_for_job(
     if job.status != JobStatusEnum.PUBLISHED:
         raise BadRequestException("This job posting is no longer accepting applications.")
 
-    # 2. Prevent duplicate application
+    # 2. Resolve and authorize the resume before linking it to an application.
+    # A recruiter who owns this job is allowed to download its applicant resumes,
+    # so accepting another candidate's resume_id here would expose that private file.
+    resume_id = req.resume_id
+    if resume_id is not None:
+        owned_resume = db.query(Resume).filter(
+            Resume.id == resume_id,
+            Resume.candidate_id == candidate.id,
+        ).first()
+        if not owned_resume:
+            raise NotFoundException("Resume")
+    else:
+        primary_resume = db.query(Resume).filter(
+            Resume.candidate_id == candidate.id,
+            Resume.is_primary == True
+        ).first()
+        if not primary_resume:
+            primary_resume = db.query(Resume).filter(
+                Resume.candidate_id == candidate.id
+            ).order_by(Resume.upload_date.desc()).first()
+        if primary_resume:
+            resume_id = primary_resume.id
+
+    # 3. Prevent duplicate application
     existing_app = db.query(Application).filter(
         Application.job_id == job_id,
         Application.candidate_id == candidate.id
@@ -60,30 +83,13 @@ def apply_for_job(
     if existing_app:
         if existing_app.current_status != ApplicationStatusEnum.WITHDRAWN:
             raise ConflictException("You already have an active application submitted for this position.")
-        else:
-            # Re-activating withdrawn application
-            existing_app.current_status = ApplicationStatusEnum.APPLIED
-            existing_app.cover_letter = req.cover_letter
-            existing_app.updated_at = datetime.datetime.utcnow()
-            app_record = existing_app
+        # Re-activating a withdrawn application with the candidate's current resume.
+        existing_app.current_status = ApplicationStatusEnum.APPLIED
+        existing_app.resume_id = resume_id
+        existing_app.cover_letter = req.cover_letter
+        existing_app.updated_at = datetime.datetime.utcnow()
+        app_record = existing_app
     else:
-        # 3. Resolve Resume
-        resume_id = req.resume_id
-        if not resume_id:
-            # Find candidate's primary resume
-            primary_resume = db.query(Resume).filter(
-                Resume.candidate_id == candidate.id,
-                Resume.is_primary == True
-            ).first()
-            if not primary_resume:
-                # Find any resume
-                primary_resume = db.query(Resume).filter(
-                    Resume.candidate_id == candidate.id
-                ).order_by(Resume.upload_date.desc()).first()
-
-            if primary_resume:
-                resume_id = primary_resume.id
-
         app_record = Application(
             job_id=job.id,
             candidate_id=candidate.id,

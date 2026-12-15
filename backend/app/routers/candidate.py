@@ -306,7 +306,7 @@ async def upload_profile_picture(
     if file.content_type and file.content_type.lower() not in ALLOWED_IMAGE_MIMES:
         raise BadRequestException(f"Unsupported MIME type: {file.content_type}")
 
-    contents = await file.read()
+    contents = await file.read(MAX_AVATAR_SIZE + 1)
     if len(contents) > MAX_AVATAR_SIZE:
         raise BadRequestException("Profile picture must be 5MB or smaller.")
 

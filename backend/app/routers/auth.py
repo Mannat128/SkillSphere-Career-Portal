@@ -143,7 +143,7 @@ def register_candidate(
 
     token_record = EmailVerificationToken(
         user_id=user.id,
-        token=raw_token,
+        token=_password_reset_fingerprint(raw_token),
         expires_at=expires
     )
 
@@ -264,7 +264,7 @@ def register_recruiter(
 
     token_record = EmailVerificationToken(
         user_id=user.id,
-        token=raw_token,
+        token=_password_reset_fingerprint(raw_token),
         expires_at=expires
     )
 
@@ -393,8 +393,13 @@ def verify_email(
 ):
     """Verify user email address using token."""
 
+    submitted_token = req.token.strip()
+    token_values = (
+        _password_reset_fingerprint(submitted_token),
+        submitted_token,  # Accept legacy raw tokens issued before hashing was enabled.
+    )
     token_record = db.query(EmailVerificationToken).filter(
-        EmailVerificationToken.token == req.token,
+        EmailVerificationToken.token.in_(token_values),
         EmailVerificationToken.is_used == False
     ).first()
 

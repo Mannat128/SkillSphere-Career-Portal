@@ -10,6 +10,7 @@ const Login = lazy(() => import('./pages/auth/Login'));
 const Register = lazy(() => import('./pages/auth/Register'));
 const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
+const VerifyEmail = lazy(() => import('./pages/auth/VerifyEmail'));
 
 // Shared Support Center
 const SupportTickets = lazy(() => import('./pages/SupportTickets'));
@@ -44,6 +45,7 @@ const RecruiterAI = lazy(() => import('./pages/recruiter/RecruiterAI'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const PendingApprovals = lazy(() => import('./pages/admin/PendingApprovals'));
 const ChatbotFeedback = lazy(() => import('./pages/admin/ChatbotFeedback'));
+const AdminProctoring = lazy(() => import('./pages/admin/AdminProctoring'));
 
 // Root Redirect
 function RootRedirect() {
@@ -82,6 +84,7 @@ export default function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
 
           {/* Candidate Protected Routes */}
           <Route element={<ProtectedRoute allowedRoles={['CANDIDATE']} />}>
@@ -225,6 +228,10 @@ export default function App() {
             <Route
               path="/admin/chatbot-feedback"
               element={<ChatbotFeedback />}
+            />
+            <Route
+              path="/admin/proctoring"
+              element={<AdminProctoring />}
             />
           </Route>
 

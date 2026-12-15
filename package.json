@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "npm run test:backend",
+    "test:backend": "python -m pytest backend/tests -q",
+    "build:frontend": "npm --prefix frontend run build"
   },
   "keywords": [],
   "author": "",

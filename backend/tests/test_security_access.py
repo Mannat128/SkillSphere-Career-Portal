@@ -10,8 +10,12 @@ from app.models.resume import Resume, ResumeOCRResult
 from app.models.recruiter import Company, Recruiter
 from app.models.job import Job, JobStatusEnum
 from app.models.application import Application
+from app.models.interview import InterviewSession, InterviewQuestion
 from app.models.user import User, UserRole
 from app.routers.matching import compare_multi_jobs, analyze_resume
+from app.routers.interviews import submit_mock_answer
+from app.routers.applications import apply_for_job
+from app.schemas.application import ApplicationCreate
 from app.routers.resumes import (
     _authorize_resume_read,
     get_resume_detail,
@@ -22,6 +26,7 @@ from app.routers.resumes import (
 from app.routers.recruiter import get_applicant_pipeline
 from app.routers.question_bank import router as question_bank_router
 from app.schemas.resume import MultiJobMatchRequest
+from app.main import app
 
 
 @pytest.fixture
@@ -301,3 +306,131 @@ def test_admin_and_resume_owner_can_read_resume(isolated_db):
 
     _authorize_resume_read(admin, foreign_resume, db)
     _authorize_resume_read(foreign_resume.candidate.user, foreign_resume, db)
+
+
+
+def test_resume_upload_directory_is_not_publicly_mounted():
+    """Private candidate resumes must never be exposed by a static file route."""
+    route_paths = {getattr(route, "path", None) for route in app.routes}
+    assert "/uploads" not in route_paths
+    assert "/uploads/avatars" in route_paths
+
+
+def test_unpublished_jobs_are_not_publicly_readable_or_bookmarkable(isolated_db):
+    from app.routers.jobs import get_job_detail, bookmark_job
+
+    db, candidate, _foreign_resume = isolated_db
+    recruiter_user = User(
+        email="unpublished-job-recruiter@example.test",
+        hashed_password="unused",
+        full_name="Synthetic Recruiter",
+        role=UserRole.RECRUITER,
+    )
+    company = Company(name="Synthetic Unpublished Jobs Co")
+    db.add_all([recruiter_user, company])
+    db.flush()
+    recruiter = Recruiter(user_id=recruiter_user.id, company_id=company.id)
+    db.add(recruiter)
+    db.flush()
+    job = Job(
+        recruiter_id=recruiter.id,
+        company_id=company.id,
+        title="Private Draft Role",
+        description="This draft must not be visible to candidates.",
+        location="Remote",
+        status=JobStatusEnum.DRAFT,
+    )
+    db.add(job)
+    db.commit()
+
+    with pytest.raises(NotFoundException):
+        get_job_detail(job.id, db)
+
+    with pytest.raises(NotFoundException):
+        bookmark_job(job.id, candidate, db)
+
+    from app.routers.matching import analyze_resume
+    own_resume = Resume(
+        candidate_id=candidate.id,
+        file_name="candidate-private.pdf",
+        original_filename="candidate-private.pdf",
+        file_path="/not-read-by-test/candidate-private.pdf",
+        file_size=1,
+        mime_type="application/pdf",
+    )
+    db.add(own_resume)
+    db.commit()
+    with pytest.raises(NotFoundException):
+        analyze_resume(
+            resume_id=own_resume.id,
+            job_id=job.id,
+            candidate=candidate,
+            db=db,
+        )
+
+
+
+def test_candidate_cannot_submit_answers_to_another_candidates_mock_question(isolated_db):
+    db, candidate, _foreign_resume = isolated_db
+    other_candidate = db.query(Candidate).filter(Candidate.user_id == 1002).one()
+    foreign_session = InterviewSession(
+        candidate_id=other_candidate.id,
+        role_or_tech="Python",
+        total_questions=1,
+    )
+    db.add(foreign_session)
+    db.flush()
+    foreign_question = InterviewQuestion(
+        session_id=foreign_session.id,
+        question_text="Explain Python generators.",
+        category="Technical",
+        difficulty="Intermediate",
+    )
+    db.add(foreign_question)
+    db.commit()
+
+    with pytest.raises(NotFoundException):
+        submit_mock_answer(
+            question_id=foreign_question.id,
+            req=type("AnswerRequest", (), {"answer_text": "A synthetic answer"})(),
+            candidate=candidate,
+            db=db,
+        )
+
+
+
+def test_candidate_cannot_apply_with_another_candidates_resume(isolated_db):
+    db, candidate, foreign_resume = isolated_db
+    recruiter_user = User(
+        email="application-recruiter@example.test",
+        hashed_password="unused",
+        full_name="Synthetic Recruiter",
+        role=UserRole.RECRUITER,
+    )
+    company = Company(name="Synthetic Application Security Co")
+    db.add_all([recruiter_user, company])
+    db.flush()
+    recruiter = Recruiter(user_id=recruiter_user.id, company_id=company.id)
+    db.add(recruiter)
+    db.flush()
+    job = Job(
+        recruiter_id=recruiter.id,
+        company_id=company.id,
+        title="Synthetic Published Role",
+        description="A published role for the resume ownership test.",
+        location="Remote",
+        status=JobStatusEnum.PUBLISHED,
+    )
+    db.add(job)
+    db.commit()
+
+    with pytest.raises(NotFoundException):
+        apply_for_job(
+            job_id=job.id,
+            req=ApplicationCreate(resume_id=foreign_resume.id),
+            candidate=candidate,
+            current_user=candidate.user,
+            db=db,
+        )
+
+    assert db.query(Application).filter(Application.job_id == job.id).count() == 0
