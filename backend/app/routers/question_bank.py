@@ -645,10 +645,12 @@ async def bulk_upload_questions(
                 "You can only add questions to your own jobs."
             )
 
-    content = await file.read()
+    content = await file.read(MAX_QUESTION_FILE_SIZE + 1)
 
     if not content:
         raise BadRequestException("Uploaded file is empty.")
+    if len(content) > MAX_QUESTION_FILE_SIZE:
+        raise BadRequestException("Question import file cannot exceed 10 MB.")
 
     existing_texts = get_existing_question_texts(db, current_user)
 
