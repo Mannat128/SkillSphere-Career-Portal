@@ -172,7 +172,7 @@ def save_attachments(
                 "Unsupported attachment content type."
             )
 
-        content = file.file.read()
+        content = file.file.read(MAX_FILE_SIZE + 1)
 
         if not content:
             raise BadRequestException(
