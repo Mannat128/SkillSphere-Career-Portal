@@ -45,6 +45,7 @@ const RecruiterAI = lazy(() => import('./pages/recruiter/RecruiterAI'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const PendingApprovals = lazy(() => import('./pages/admin/PendingApprovals'));
 const ChatbotFeedback = lazy(() => import('./pages/admin/ChatbotFeedback'));
+const AdminProctoring = lazy(() => import('./pages/admin/AdminProctoring'));
 
 // Root Redirect
 function RootRedirect() {
@@ -227,6 +228,10 @@ export default function App() {
             <Route
               path="/admin/chatbot-feedback"
               element={<ChatbotFeedback />}
+            />
+            <Route
+              path="/admin/proctoring"
+              element={<AdminProctoring />}
             />
           </Route>
 
