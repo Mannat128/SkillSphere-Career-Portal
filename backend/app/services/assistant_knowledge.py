@@ -96,7 +96,7 @@ TOPICS = {
     },
     "coding_playground": {
         "route": "/candidate/coding-playground", "roles": {"candidate"},
-        "aliases": ["coding playground", "code practice", "coding exercises", "fill in the code", "predict output", "debugging practice", "code editor", "coding challenge", "कोडिंग अभ्यास"],
+        "aliases": ["coding playground", "code practice", "coding exercises", "fill in the code", "predict output", "debugging practice", "practice debugging", "debugging exercises", "debug code", "code editor", "coding challenge", "कोडिंग अभ्यास"],
         "guidance": "Open Coding Playground for guided fill-in-the-code, output-prediction, and debugging exercises. The current practice page checks guided answers; it is not a secure arbitrary-code execution service.",
         "guidance_hi": "Fill-in-the-code, output prediction और debugging अभ्यास के लिए Coding Playground खोलें। मौजूदा पेज guided answers check करता है; यह arbitrary code चलाने वाला secure execution service नहीं है।",
     },
