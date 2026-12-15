@@ -201,3 +201,28 @@ def test_gemini_model_and_http_failure_details_are_sanitized(monkeypatch):
     assert error.value.status_code == 404
     assert "model or endpoint" in error.value.detail
     assert "provider details" not in error.value.detail
+
+def test_ai_health_reports_configuration_without_exposing_secret(monkeypatch):
+    from app.routers.recruiter_ai import recruiter_ai_health
+    from app.models.recruiter import Recruiter
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(settings, "AI_API_KEY", "synthetic-secret")
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-3.8-flash")
+    result = recruiter_ai_health(current_recruiter=Recruiter())
+    assert result == {
+        "provider": "google_gemini",
+        "configured": True,
+        "model": "gemini-3.8-flash",
+        "credential_source": "AI_API_KEY",
+    }
+    assert "synthetic-secret" not in str(result)
+
+
+def test_ai_live_test_returns_sanitized_success(monkeypatch):
+    from app.routers.recruiter_ai import test_recruiter_ai_connection
+    from app.models.recruiter import Recruiter
+    monkeypatch.setattr(AIService, "_request_text", lambda *_args, **_kwargs: '{"ok": true}')
+    result = test_recruiter_ai_connection(current_recruiter=Recruiter())
+    assert result["success"] is True
+    assert result["provider"] == "google_gemini"
+    assert result["latency_ms"] >= 0
