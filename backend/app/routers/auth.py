@@ -264,7 +264,7 @@ def register_recruiter(
 
     token_record = EmailVerificationToken(
         user_id=user.id,
-        token=raw_token,
+        token=_password_reset_fingerprint(raw_token),
         expires_at=expires
     )
 
