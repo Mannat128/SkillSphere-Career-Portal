@@ -7,6 +7,49 @@ import assistantAvatar from '../assets/sphera-avatar.png';
 import './SkillSphereAssistant.css';
 
 const GUEST_SESSION_KEY = 'skillsphere_assistant_guest_session';
+
+let guestSessionRequest = null;
+
+function isGuestSessionUsable(token) {
+  try {
+    const payloadPart = String(token || '').split('.')[1];
+    if (!payloadPart) return false;
+    const normalized = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(window.atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+    return Number(payload.exp) > Math.floor(Date.now() / 1000) + 60;
+  } catch {
+    return false;
+  }
+}
+
+async function getGuestSession({ forceRefresh = false } = {}) {
+  let existing = '';
+  try {
+    existing = sessionStorage.getItem(GUEST_SESSION_KEY) || '';
+  } catch {
+    // Private browsing may block storage; the in-memory session still works.
+  }
+
+  if (!forceRefresh && isGuestSessionUsable(existing)) return existing;
+  if (guestSessionRequest) return guestSessionRequest;
+
+  guestSessionRequest = api.post('/assistant/guest-session')
+    .then(({ data }) => {
+      const session = data?.session_token;
+      if (!session || !isGuestSessionUsable(session)) {
+        throw new Error('The server returned an invalid guest session.');
+      }
+      try {
+        sessionStorage.setItem(GUEST_SESSION_KEY, session);
+      } catch {
+        // Keep the session in component state when storage is unavailable.
+      }
+      return session;
+    })
+    .finally(() => { guestSessionRequest = null; });
+
+  return guestSessionRequest;
+}
 const WELCOME_TEXT = 'Hello! I’m the SkillSphere Assistant. Ask about the platform, your account, or verified SkillSphere jobs.';
 const WELCOME_SUGGESTIONS = {
   en: {
@@ -79,6 +122,9 @@ export default function SkillSphereAssistant() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [guestSession, setGuestSession] = useState('');
+  const [guestSessionLoading, setGuestSessionLoading] = useState(false);
+  const [guestSessionError, setGuestSessionError] = useState('');
+  const [guestSessionRetry, setGuestSessionRetry] = useState(0);
   const [feedback, setFeedback] = useState({});
   const [feedbackForm, setFeedbackForm] = useState(null);
   const [ticketForm, setTicketForm] = useState(null);
@@ -89,21 +135,29 @@ export default function SkillSphereAssistant() {
   const supportPath = ({ CANDIDATE: '/candidate/support', RECRUITER: '/recruiter/support', ADMIN: '/admin/support' })[roleName(user)] || '/login';
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading) return undefined;
+    let active = true;
     setMessages([welcomeMessage(user, language)]); setConversationId(null); setHistoryOpen(false);
-    setConversations([]); setError('');
+    setConversations([]); setError(''); setGuestSessionError('');
     setFeedback({}); setFeedbackForm(null); setTicketForm(null);
-    if (!user) {
-      let existing = sessionStorage.getItem(GUEST_SESSION_KEY);
-      if (!existing) {
-        api.post('/assistant/guest-session').then(({ data }) => {
-          existing = data.session_token;
-          sessionStorage.setItem(GUEST_SESSION_KEY, existing);
-          setGuestSession(existing);
-        }).catch(() => setError('A private guest session could not be started. Reload and try again.'));
-      } else setGuestSession(existing);
-    } else setGuestSession('');
-  }, [identity, authLoading]);
+
+    if (user) {
+      setGuestSession('');
+      setGuestSessionLoading(false);
+      return () => { active = false; };
+    }
+
+    setGuestSession('');
+    setGuestSessionLoading(true);
+    getGuestSession()
+      .then((session) => { if (active) setGuestSession(session); })
+      .catch(() => {
+        if (active) setGuestSessionError('The assistant could not connect. Check your connection and retry.');
+      })
+      .finally(() => { if (active) setGuestSessionLoading(false); });
+
+    return () => { active = false; };
+  }, [identity, authLoading, guestSessionRetry]);
 
   useEffect(() => {
     if (!open || authLoading || (!user && !guestSession)) return undefined;
@@ -133,19 +187,36 @@ export default function SkillSphereAssistant() {
   const sendMessage = async (value = input) => {
     const text = String(value || '').trim();
     if (!text || busy) return;
-    if (!user && !guestSession) { setError('Starting your private visitor session. Please try again in a moment.'); return; }
+    if (!user && !guestSession) {
+      setGuestSessionError('Your private session is still connecting. Retry the connection before sending.');
+      return;
+    }
     if (text.length > 2000) { setError('Messages can contain up to 2,000 characters.'); return; }
     const requestView = conversationViewRef.current;
     const requestId = ++sendRequestRef.current;
     setMessages((previous) => [...previous, { role: 'user', text, createdAt: new Date().toISOString(), clientId: `user-${requestId}` }]);
-    setInput(''); setError(''); setTicketSuccess(''); setBusy(true);
+    setInput(''); setError(''); setGuestSessionError(''); setTicketSuccess(''); setBusy(true);
     try {
-      const { data } = await api.post('/assistant/chat', {
+      const payload = {
         message: text,
         conversation_id: conversationId || undefined,
         language,
         context_path: location.pathname,
-      }, { headers });
+      };
+      let requestHeaders = headers;
+      let response;
+      try {
+        response = await api.post('/assistant/chat', payload, { headers: requestHeaders });
+      } catch (firstError) {
+        const status = firstError.response?.status;
+        if (user || ![401, 403].includes(status)) throw firstError;
+        const refreshedSession = await getGuestSession({ forceRefresh: true });
+        if (requestView !== conversationViewRef.current) return;
+        setGuestSession(refreshedSession);
+        requestHeaders = { ...headers, 'X-Assistant-Session': refreshedSession };
+        response = await api.post('/assistant/chat', payload, { headers: requestHeaders });
+      }
+      const { data } = response;
       if (requestView !== conversationViewRef.current) return;
       setConversationId(data.conversation_id);
       setMessages((previous) => [...previous, {
@@ -224,11 +295,10 @@ export default function SkillSphereAssistant() {
     if (!window.confirm('Clear all conversations saved in this guest session?')) return;
     try {
       await api.delete('/assistant/guest-session', { headers });
-      const { data } = await api.post('/assistant/guest-session');
-      sessionStorage.setItem(GUEST_SESSION_KEY, data.session_token);
-      setGuestSession(data.session_token);
+      const freshSession = await getGuestSession({ forceRefresh: true });
+      setGuestSession(freshSession);
       setConversations([]); setConversationId(null); setMessages([welcomeMessage(user, language)]);
-      setHistoryOpen(false); setError('');
+      setHistoryOpen(false); setError(''); setGuestSessionError('');
     } catch (err) { setError(err.response?.data?.detail || 'Unable to clear guest history.'); }
   };
 
@@ -313,7 +383,7 @@ export default function SkillSphereAssistant() {
             </div>
             {feedbackForm?.messageId === item.messageId && <FeedbackForm onCancel={() => setFeedbackForm(null)} onSubmit={(category, comment) => submitFeedback(item, 'not_helpful', category, comment)} />}
             {item.role === 'assistant' && item.ticketSuggestion && !ticketForm && <div className="assistant-ticket-suggestion"><div><LifeBuoy size={18} /><div><strong>Need official support?</strong><p>Review your request before sending it to the Support Center.</p></div></div><button type="button" onClick={() => user ? setTicketForm({ subject: '', description: '', category: 'TECHNICAL' }) : navigate('/login')}>Create support ticket</button></div>}
-            {!!item.suggestions?.length && index === messages.length - 1 && !busy && <div className="assistant-suggested-prompts">{item.suggestions.slice(0, 4).map((prompt) => <button type="button" key={prompt} className="assistant-prompt-btn" onClick={() => sendMessage(prompt)}>{prompt}</button>)}</div>}
+            {!!item.suggestions?.length && index === messages.length - 1 && !busy && <div className="assistant-suggested-prompts">{item.suggestions.slice(0, 4).map((prompt) => <button type="button" key={prompt} className="assistant-prompt-btn" onClick={() => sendMessage(prompt)} disabled={busy || (!user && (!guestSession || guestSessionLoading))}>{prompt}</button>)}</div>}
           </React.Fragment>)}
           {busy && <div className="assistant-message-row assistant-ai-row"><div className="assistant-message-avatar"><img src={assistantAvatar} alt="" className="assistant-avatar-icon" /></div><div className="assistant-typing"><span /><span /><span /></div></div>}
           {ticketSuccess && <div className="assistant-ticket-success">{ticketSuccess}</div>}
@@ -324,10 +394,10 @@ export default function SkillSphereAssistant() {
             <label htmlFor="assistant-ticket-category">Category</label><select id="assistant-ticket-category" value={ticketForm.category} onChange={(event) => setTicketForm({ ...ticketForm, category: event.target.value })}>{['TECHNICAL', 'ACCOUNT', 'JOB_APPLICATION', 'ASSESSMENT', 'OTHER'].map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}</select>
             <div className="assistant-ticket-actions"><button type="button" onClick={() => setTicketForm(null)}>Cancel</button><button type="submit" disabled={ticketBusy}>{ticketBusy ? 'Submitting…' : 'Submit ticket'}</button></div>
           </form>}
-          {error && <div role="alert" className="assistant-error">{error}</div>}
+          {guestSessionError && <div role="alert" className="assistant-error">{guestSessionError} <button type="button" onClick={() => { setGuestSessionError(''); setGuestSessionRetry((value) => value + 1); }} disabled={guestSessionLoading}>{guestSessionLoading ? 'Connecting…' : 'Retry connection'}</button></div>}{error && <div role="alert" className="assistant-error">{error}</div>}
         </div>
         <form className="assistant-input-area" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
-          <div className="assistant-input-wrapper"><input value={input} onChange={(event) => setInput(event.target.value)} maxLength={2000} placeholder="Ask the SkillSphere Assistant…" aria-label="Message SkillSphere Assistant" data-testid="assistant-input" onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} /><button type="submit" disabled={!input.trim() || busy || (!user && !guestSession)} aria-label="Send message" data-testid="assistant-send-btn">{busy ? <LoaderCircle size={18} className="assistant-spin" /> : <Send size={18} />}</button></div>
+          <div className="assistant-input-wrapper"><input value={input} onChange={(event) => setInput(event.target.value)} maxLength={2000} placeholder="Ask the SkillSphere Assistant…" aria-label="Message SkillSphere Assistant" data-testid="assistant-input" onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} /><button type="submit" disabled={!input.trim() || busy || (!user && (!guestSession || guestSessionLoading))} aria-label="Send message" data-testid="assistant-send-btn">{busy ? <LoaderCircle size={18} className="assistant-spin" /> : <Send size={18} />}</button></div>
           <p className="assistant-disclaimer">Don’t share passwords, OTPs, API keys, financial information, or other secrets. Chat text is stored with common sensitive details redacted, but automatic detection can miss information.</p>
         </form>
       </>}
